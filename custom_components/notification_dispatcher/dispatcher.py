@@ -161,7 +161,7 @@ class NotificationDispatcher:
             return await self._async_dispatch(call_data, notification_type, target_keys)
 
         request = LiveRequest.from_call(
-            self.entry.entry_id, _profile_target_keys(target_keys) or ["system"], call_data
+            self.entry.entry_id, self._live_audience(target_keys), call_data
         )
         dry_run = bool(call_data.get(ATTR_DRY_RUN, False))
         async with self.live.lock:
@@ -172,8 +172,7 @@ class NotificationDispatcher:
                     request.tag, dry_run=dry_run,
                     continue_on_error=bool(call_data.get(ATTR_CONTINUE_ON_ERROR, True)),
                 )
-            if previous := self.live.active.get(request.tag):
-                request.row_id = previous["id"]
+            self.live.continue_activity(request)
             try:
                 return await self._async_dispatch(call_data, notification_type, target_keys, request)
             finally:
@@ -321,6 +320,25 @@ class NotificationDispatcher:
 
         _LOGGER.debug("Notification dispatcher result: %s", result)
         return result
+
+    def _live_audience(self, target_keys: list[str]) -> list[str]:
+        """Keep editor and YAML aliases equivalent without expanding a changing group."""
+        keys = set(_profile_target_keys(target_keys))
+        if not keys:
+            return ["system"]
+        if TARGET_ALL in keys:
+            return [TARGET_ALL]
+        audience = set()
+        for profile in self.entry.options.get(CONF_PROFILES, []):
+            aliases = {_normalize_target_key(profile.get(field)) for field in (
+                CONF_PROFILE_ID, CONF_NAME, CONF_PERSON_ENTITY_ID, CONF_TARGET_KEY
+            )}
+            if keys & aliases:
+                audience.add(f"person:{profile[CONF_PROFILE_ID]}")
+        for group in self.entry.options.get(CONF_GROUPS, []):
+            if keys & _group_target_keys(group):
+                audience.add(f"group:{group.get(CONF_GROUP_ID) or _normalize_target_key(group.get(CONF_NAME))}")
+        return sorted(audience or keys)
 
     def _select_profiles(
         self, target_keys: list[str], notification_type: str
@@ -983,7 +1001,7 @@ def _fallback_status(backups: list[Delivery]) -> str:
         if any(not b.accepted or b.failed for b in backups):
             return "partial"
         return "sent" if any(b.origins for b in backups) else "already_sent"
-    if any(b.failed or b.reason == "no_notify_targets" for b in backups):
+    if any(b.failed or b.reason in {"no_notify_targets", "live_unsupported"} for b in backups):
         return "failed"
     if all(
         b.reason in FALLBACK_DELIVERY_REASONS or b.reason == "type_not_enabled"

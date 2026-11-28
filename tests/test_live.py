@@ -17,37 +17,67 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         await super().asyncSetUp()
         for profile in self.profiles:
             profile["enabled_types"].append("live")
+            self.mobile["config_entries"]["webhook_" + profile["id"]].data[
+                "os_version"
+            ] = "26.1"
         # Simulate capable iPhones on both CI cores; the actual gate is tested separately.
-        self.enterContext(patch("custom_components.notification_dispatcher.live.CORE_SUPPORTS_IOS", True))
+        self.enterContext(
+            patch(
+                "custom_components.notification_dispatcher.live.CORE_SUPPORTS_IOS", True
+            )
+        )
 
     async def live(self, target="linda", **fields):
         return await self.send(target, type="live", **fields)
 
-    async def test_native_start_update_countdown_icons_and_one_private_history_row(self):
+    async def test_native_start_update_countdown_icons_and_one_private_history_row(
+        self,
+    ):
         await self.live(dry_run=True)
         self.assertFalse(self.dispatcher.live.active)
         self.assertFalse(self.phones["linda"])
         self.assertFalse(self.rows("linda"))
         await self.live(
-            message="Spülen", live_progress=35, live_remaining={"minutes": 12},
-            notification_icon="mdi:washing-machine", icon_color=[0, 128, 255],
-            data={"url": "/lovelace/laundry", "progress_bar_color": "#FAFAFA",
-                  "actions": [{"action": "IGNORED"}], "live_update": False},
+            message="Spülen",
+            live_progress=35,
+            live_remaining={"minutes": 12},
+            notification_icon="mdi:washing-machine",
+            icon_color=[0, 128, 255],
+            data={
+                "url": "/lovelace/laundry",
+                "progress_bar_color": "#FAFAFA",
+                "live_update": False,
+            },
         )
         first = self.phones["linda"][0]
         tag = first["data"]["tag"]
         self.assertRegex(tag, r"^nd_live_[a-f0-9]{32}$")
         self.assertIn("Büro", first["title"])
-        self.assertEqual(first["data"], {
-            "live_update": True, "tag": tag, "alert_once": True,
-            "progress": 35, "progress_max": 100,
-            "when": 720, "when_relative": True, "chronometer": True,
-            "notification_icon": "mdi:washing-machine", "color": "#0080FF",
-            "notification_icon_color": "#0080FF", "url": "/lovelace/laundry",
-            "progress_bar_color": "#FAFAFA",
-        })
+        self.assertEqual(
+            first["data"],
+            {
+                "live_update": True,
+                "tag": tag,
+                "alert_once": True,
+                "progress": 35,
+                "progress_max": 100,
+                "when": 720,
+                "when_relative": True,
+                "chronometer": True,
+                "notification_icon": "mdi:washing-machine",
+                "color": "#0080FF",
+                "notification_icon_color": "#0080FF",
+                "url": "/lovelace/laundry",
+                "progress_bar_color": "#FAFAFA",
+            },
+        )
         await self.live(message="Schleudern", live_progress=100)
-        self.assertEqual(self.phones["linda"][1]["data"]["tag"], tag)
+        updated = self.phones["linda"][1]["data"]
+        self.assertEqual(updated["tag"], tag)
+        self.assertEqual(updated["notification_icon"], "mdi:washing-machine")
+        self.assertEqual(updated["notification_icon_color"], "#0080FF")
+        self.assertNotIn("actions", updated)
+        self.assertNotIn("when", updated)
         self.assertEqual(len(self.rows("linda")), 1)
         self.assertEqual(self.rows("linda")[0]["message"], "Schleudern")
         self.assertEqual(self.rows("linda")[0]["type"], "live")
@@ -77,7 +107,10 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(len(self.phones["linda"]), 1)
         await self.live(live_mode="end")
         for name in ("linda", "johannes"):
-            self.assertEqual(self.phones[name][-1], {"message": "clear_notification", "data": {"tag": tag}})
+            self.assertEqual(
+                self.phones[name][-1],
+                {"message": "clear_notification", "data": {"tag": tag}},
+            )
         self.assertFalse(self.phones["mara"])
         self.assertFalse(self.dispatcher.live.active)
         self.assertFalse((await self.live(live_mode="end"))["sent"])
@@ -86,7 +119,9 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         linda, johannes, _ = self.profiles
         linda["enabled_types"].remove("live")
         await self.live()
-        self.assertEqual(self.rows("linda")[0]["routes"][0]["reason"], "type_not_enabled")
+        self.assertEqual(
+            self.rows("linda")[0]["routes"][0]["reason"], "type_not_enabled"
+        )
         self.assertFalse(self.phones["johannes"])
         linda["enabled_types"].append("live")
         linda.update(always_notify=False, day_windows={})
@@ -96,7 +131,9 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(self.rows("johannes")[0]["routes"][0]["reason"], "dnd_active")
         self.assertFalse(any(self.phones.values()))
 
-    async def test_unsupported_targets_are_not_sent_a_plain_banner_and_opt_in_bell(self):
+    async def test_unsupported_targets_are_not_sent_a_plain_banner_and_opt_in_bell(
+        self,
+    ):
         self.profiles[0]["notify_targets"] = ["notify.linda"]
         outcome = await self.live()
         self.assertEqual(outcome["skipped"][0]["reason"], "live_unsupported")
@@ -117,7 +154,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         await self.live("linda", live_id="washer")
         private = self.phones["linda"][-1]["data"]["tag"]
         self.assertNotEqual(private, shared)
-        await self.live("linda", title="Changed title", data={"tag": "washer"})
+        await self.live("person.linda", title="Changed title", data={"tag": "washer"})
         self.assertEqual(self.phones["linda"][-1]["data"]["tag"], private)
         await self.live("linda", live_id="another")
         self.assertNotEqual(self.phones["linda"][-1]["data"]["tag"], private)
@@ -131,9 +168,11 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
 
     async def test_retry_failed_end_does_not_resend_successes(self):
         await self.live("alle", live_id="run")
+
         @callback
         def offline(call):
             raise ConnectionError("offline")
+
         self.hass.services.async_register("notify", "mobile_app_johannes", offline)
         result = await self.live("all", live_id="run", live_mode="end")
         self.assertEqual(len(result["sent"]), 2)
@@ -145,14 +184,22 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(len(self.phones["linda"]), 2)
 
     async def test_validation_and_existing_push_payloads(self):
-        for fields in ({"title": ""}, {"live_progress": 12.5}, {"message": "command_activity"}):
+        for fields in (
+            {"title": ""},
+            {"live_progress": 12.5},
+            {"message": "command_activity"},
+        ):
             with self.subTest(fields=fields), self.assertRaises(HomeAssistantError):
                 await self.live(**fields)
         with self.assertRaises(HomeAssistantError):
             await self.send(live_mode="end")
         self.assertFalse(self.phones["linda"])
-        await self.send(type="critical", notification_icon="mdi:fire", icon_color=[255, 0, 0],
-                        data={"url": "/lovelace/alarm", "push": {"badge": 3}})
+        await self.send(
+            type="critical",
+            notification_icon="mdi:fire",
+            icon_color=[255, 0, 0],
+            data={"url": "/lovelace/alarm", "push": {"badge": 3}},
+        )
         data = self.phones["linda"][-1]["data"]
         self.assertEqual(data["push"]["interruption-level"], "critical")
         self.assertEqual(data["push"]["badge"], 3)
@@ -163,12 +210,24 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(len(self.bell), 1)
 
     async def test_known_unsupported_os_and_core(self):
-        for os, version, supported in (("iOS", "17.1", False), ("iOS", "17.2", True),
-                ("Android", "15", False), ("Android", "35", False), ("Android", "16", True),
-                ("Android", "36", True), ("macOS", "26", False)):
+        for os, version, supported in (
+            ("iOS", "17.1", False),
+            ("iOS", "17.2", True),
+            ("iOS", "", False),
+            ("Android", "15", False),
+            ("Android", "35", False),
+            ("Android", "16", True),
+            ("Android", "36", True),
+            ("macOS", "26", False),
+        ):
             with self.subTest(os=os, version=version):
-                self.assertEqual(supports_live(Endpoint("svc", "abc", "u", os.lower(), version)), supported)
-        with patch("custom_components.notification_dispatcher.live.CORE_SUPPORTS_IOS", False):
+                self.assertEqual(
+                    supports_live(Endpoint("svc", "abc", "u", os.lower(), version)),
+                    supported,
+                )
+        with patch(
+            "custom_components.notification_dispatcher.live.CORE_SUPPORTS_IOS", False
+        ):
             result = await self.live()
             self.assertEqual(result["skipped"][0]["reason"], "live_unsupported")
             self.assertFalse(self.phones["linda"])

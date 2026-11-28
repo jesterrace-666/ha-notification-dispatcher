@@ -43,7 +43,7 @@ class Delivery:
 
     def private_result(self) -> dict[str, Any]:
         if self.accepted:
-            status = "partial" if self.failed else "sent"
+            status = "partial" if self.failed or self.reason == "live_unsupported" else "sent"
         elif self.failed or self.reason == "no_notify_targets":
             status = "failed"
         elif self.reason == "not_attempted":

@@ -22,18 +22,29 @@ from .push_actions import Endpoint, endpoint
 
 CORE_SUPPORTS_IOS = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 7)
 RETENTION = timedelta(days=30)
+APPEARANCE_FIELDS = (
+    "notification_icon",
+    "notification_icon_color",
+    "color",
+    "background_color",
+    "text_color",
+    "progress_bar_color",
+    "progress_bar_direction",
+)
 
 
 def supports_live(device: Endpoint | None) -> bool:
     if device is None:
         return False
     version = re.match(r"(\d+)(?:\.(\d+))?", device.os_version)
-    major, minor = (int(version[1]), int(version[2] or 0)) if version else (0, 0)
+    if not version:
+        return False
+    major, minor = int(version[1]), int(version[2] or 0)
     if device.os in {"ios", "iphone os"}:
-        return CORE_SUPPORTS_IOS and (not version or (major, minor) >= (17, 2))
+        return CORE_SUPPORTS_IOS and (major, minor) >= (17, 2)
     if device.os == "android":
         # Companion registrations may report the Android release or the SDK level.
-        return not version or (major >= 36 if major >= 20 else major >= 16)
+        return major >= 36 if major >= 20 else major >= 16
     return False
 
 
@@ -55,15 +66,19 @@ class LiveRequest:
         message = str(call.get("message", "")).strip()
         ending = call.get("live_mode") == "end" or message == "clear_notification"
         if not title and not (ending and identity):
-            raise ServiceValidationError("Live activities need a title (or an activity ID to end)")
+            raise ServiceValidationError(
+                "Live activities need a title (or an activity ID to end)"
+            )
         key = ["id", identity] if identity else ["title", title.casefold()]
         scope = json.dumps([entry_id, sorted(set(audience)), key], ensure_ascii=False)
         tag = "nd_live_" + hashlib.sha256(scope.encode()).hexdigest()[:32]
-        if not ending and (message.startswith("command_") or message in {
-            "TTS", "remove_channel", "request_location_update"
-        }):
-            raise ServiceValidationError("Companion commands are not live activity content")
-        payload.pop("actions", None)
+        if not ending and (
+            message.startswith("command_")
+            or message in {"TTS", "remove_channel", "request_location_update"}
+        ):
+            raise ServiceValidationError(
+                "Companion commands are not live activity content"
+            )
         payload.setdefault("alert_once", True)
         payload.update(tag=tag, live_update=True)
         if "live_progress" in call:
@@ -101,6 +116,11 @@ class LiveActivities:
             del self.active[key]
         return bool(expired)
 
+    def continue_activity(self, request: LiveRequest) -> None:
+        if old := self.active.get(request.tag):
+            request.row_id = old["id"]
+            request.payload = old.get("appearance", {}) | request.payload
+
     async def async_remember(self, request: LiveRequest) -> None:
         dirty = self._prune()
         if request.devices or request.bell:
@@ -110,6 +130,11 @@ class LiveActivities:
                 "seen": dt_util.utcnow().date().isoformat(),
                 "devices": old.get("devices", {}) | request.devices,
                 "bell": old.get("bell", False) or request.bell,
+                "appearance": {
+                    k: request.payload[k]
+                    for k in APPEARANCE_FIELDS
+                    if k in request.payload
+                },
             }
             if old != row:
                 self.active[request.tag] = row
@@ -117,21 +142,36 @@ class LiveActivities:
         if dirty:
             await self.store.async_save(self.active)
 
-    def _registered_service(self, registration: str, name: str, owner: str) -> str | None:
+    def _registered_service(
+        self, registration: str, name: str, owner: str
+    ) -> str | None:
         device = endpoint(self.hass, f"notify.{name}")
         if device and device.entry_id == registration and device.owner == owner:
             return device.service
         # A phone can be renamed. Never clear a replacement reusing its old service.
         mobile = self.hass.data.get("mobile_app", {})
-        for service, webhook in getattr(mobile.get("notify"), "registered_targets", {}).items():
+        for service, webhook in getattr(
+            mobile.get("notify"), "registered_targets", {}
+        ).items():
             reg = mobile.get("config_entries", {}).get(webhook)
-            if (reg and reg.entry_id == registration and reg.data.get("user_id", "") == owner
-                and self.hass.services.has_service("notify", service)):
+            if (
+                reg
+                and reg.entry_id == registration
+                and reg.data.get("user_id", "") == owner
+                and self.hass.services.has_service("notify", service)
+            ):
                 return service
         return None
 
-    async def async_end(self, tag: str, *, dry_run: bool, continue_on_error: bool) -> dict:
-        result: dict[str, list] = {"sent": [], "skipped": [], "failed": [], "persistent": []}
+    async def async_end(
+        self, tag: str, *, dry_run: bool, continue_on_error: bool
+    ) -> dict:
+        result: dict[str, list] = {
+            "sent": [],
+            "skipped": [],
+            "failed": [],
+            "persistent": [],
+        }
         row = self.active.get(tag)
         if row is None:
             return result
@@ -140,13 +180,17 @@ class LiveActivities:
             for registration, (name, owner) in list(row["devices"].items()):
                 service = self._registered_service(registration, name, owner)
                 if not service:
-                    result["skipped"].append({"target": f"notify.{name}", "reason": "recipient_changed"})
+                    result["skipped"].append(
+                        {"target": f"notify.{name}", "reason": "recipient_changed"}
+                    )
                     continue
                 target = {"target": f"notify.{service}"}
                 try:
                     if not dry_run:
                         await self.hass.services.async_call(
-                            "notify", service, {"message": "clear_notification", "data": {"tag": tag}},
+                            "notify",
+                            service,
+                            {"message": "clear_notification", "data": {"tag": tag}},
                             blocking=True,
                         )
                         del row["devices"][registration]
@@ -156,11 +200,17 @@ class LiveActivities:
                     if not continue_on_error:
                         raise
             if row["bell"]:
-                bell = {"target": "persistent_notification.dismiss", "notification_id": tag}
+                bell = {
+                    "target": "persistent_notification.dismiss",
+                    "notification_id": tag,
+                }
                 try:
                     if not dry_run:
                         await self.hass.services.async_call(
-                            "persistent_notification", "dismiss", {"notification_id": tag}, blocking=True
+                            "persistent_notification",
+                            "dismiss",
+                            {"notification_id": tag},
+                            blocking=True,
                         )
                         row["bell"] = False
                     result["persistent"].append(bell | preview)
