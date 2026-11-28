@@ -334,7 +334,7 @@ class NotificationDispatcher:
                 CONF_PROFILE_ID, CONF_NAME, CONF_PERSON_ENTITY_ID, CONF_TARGET_KEY
             )}
             if keys & aliases:
-                audience.add(f"person:{profile[CONF_PROFILE_ID]}")
+                audience.add(f"person:{profile.get(CONF_PROFILE_ID) or _profile_target_key(profile)}")
         for group in self.entry.options.get(CONF_GROUPS, []):
             if keys & _group_target_keys(group):
                 audience.add(f"group:{group.get(CONF_GROUP_ID) or _normalize_target_key(group.get(CONF_NAME))}")

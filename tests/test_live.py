@@ -1,13 +1,16 @@
 """Native Companion live delivery without changing the existing dispatcher contract."""
 
+from pathlib import Path
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
-from test_push_actions import MobileFixture
+from test_push_actions import MONDAY, MobileFixture
+from yaml import safe_load
 
 from custom_components.notification_dispatcher import async_setup_entry
+from custom_components.notification_dispatcher.const import DOMAIN
 from custom_components.notification_dispatcher.live import supports_live
 from custom_components.notification_dispatcher.push_actions import Endpoint
 
@@ -126,7 +129,11 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         linda["enabled_types"].append("live")
         linda.update(always_notify=False, day_windows={})
         johannes["dnd_window"] = "00:00-23:59"
-        await self.live()
+        with patch(
+            "custom_components.notification_dispatcher.dispatcher.dt_util.now",
+            return_value=MONDAY,
+        ):
+            await self.live()
         self.assertEqual(self.rows("linda")[0]["routes"][0]["reason"], "day_disabled")
         self.assertEqual(self.rows("johannes")[0]["routes"][0]["reason"], "dnd_active")
         self.assertFalse(any(self.phones.values()))
@@ -182,6 +189,52 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(len(result["sent"]), 1)
         self.assertFalse(self.dispatcher.live.active)
         self.assertEqual(len(self.phones["linda"]), 2)
+
+    async def test_editor_round_trip_and_legacy_empty_data(self):
+        path = (
+            Path(__file__).resolve().parents[1]
+            / "custom_components"
+            / DOMAIN
+            / "services.yaml"
+        )
+        fields = safe_load(path.read_text(encoding="utf-8"))["send"]["fields"]
+        self.assertEqual(fields["type"]["default"], "info")
+        self.assertTrue(fields["message"]["required"])
+        self.assertEqual(
+            fields["type"]["selector"]["select"]["options"],
+            ["critical", "warning", "info", "reminder", "live"],
+        )
+        self.assertIn(
+            "icon", fields["appearance"]["fields"]["notification_icon"]["selector"]
+        )
+        for empty in (None, "none", {}):
+            await self.send(data=empty)
+            self.assertEqual(self.rows("linda")[0]["type"], "info")
+            self.assertNotIn("live_update", self.phones["linda"][-1]["data"])
+        self.hass.states.async_set(
+            "sensor.dispatcher_linda", "configured", {"dispatcher_target_key": "linda"}
+        )
+        await self.hass.services.async_call(
+            DOMAIN,
+            "send",
+            {"type": "live", "title": "Waschmaschine", "message": "Start"},
+            target={"entity_id": "sensor.dispatcher_linda"},
+            blocking=True,
+        )
+        tag = self.phones["linda"][-1]["data"]["tag"]
+        await self.live("person.linda", title="Waschmaschine", message="Spülen")
+        self.assertEqual(self.phones["linda"][-1]["data"]["tag"], tag)
+        await self.hass.services.async_call(
+            DOMAIN,
+            "send",
+            {"type": "live", "title": "Waschmaschine", "live_mode": "end"},
+            target={"entity_id": "sensor.dispatcher_linda"},
+            blocking=True,
+        )
+        self.assertEqual(
+            self.phones["linda"][-1],
+            {"message": "clear_notification", "data": {"tag": tag}},
+        )
 
     async def test_validation_and_existing_push_payloads(self):
         for fields in (
