@@ -24,3 +24,41 @@ send:
             - warning
             - info
             - reminder
+            - live
+    live_activity:
+      collapsed: true
+      fields:
+        live_progress:
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: slider
+        live_mode:
+          selector:
+            select:
+              translation_key: live_mode
+              options:
+                - update
+                - end
+        live_remaining:
+          selector:
+            duration:
+              enable_day: false
+        live_id:
+          selector:
+            text:
+    appearance:
+      collapsed: true
+      fields:
+        notification_icon:
+          selector:
+            icon:
+        icon_color:
+          selector:
+            color_rgb:
+        data:
+          selector:
+            object:

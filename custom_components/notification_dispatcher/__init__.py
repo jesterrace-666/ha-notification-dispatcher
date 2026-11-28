@@ -41,6 +41,7 @@ from .const import (
 )
 from .dispatcher import NotificationDispatcher
 from .history import NotificationHistory
+from .live import LiveActivities
 from .panel import async_setup_panel_api, async_show_panel, hide_panel
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ SERVICE_SEND_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Optional(ATTR_TITLE, default=""): cv.string,
-        vol.Required(ATTR_MESSAGE): cv.string,
+        vol.Optional(ATTR_MESSAGE): cv.string,
         vol.Optional(ATTR_TYPE, default=DEFAULT_NOTIFICATION_TYPE): vol.In(
             NOTIFICATION_TYPES
         ),
@@ -61,6 +62,12 @@ SERVICE_SEND_SCHEMA = vol.Schema(
             dict,
         ),
         vol.Optional(ATTR_DATA): object,
+        vol.Optional("notification_icon"): cv.icon,
+        vol.Optional("icon_color"): vol.ExactSequence([cv.byte, cv.byte, cv.byte]),
+        vol.Optional("live_mode"): vol.In(("update", "end")),
+        vol.Optional("live_progress"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        vol.Optional("live_remaining"): cv.positive_time_period,
+        vol.Optional("live_id"): cv.string,
         vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
         vol.Optional(ATTR_CONTINUE_ON_ERROR, default=True): cv.boolean,
     },
@@ -112,6 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     history = NotificationHistory(hass, entry.entry_id)
     await history.async_load()
     dispatcher = NotificationDispatcher(hass, entry, history)
+    await dispatcher.live.async_load()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = dispatcher
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_show_panel(hass)
@@ -126,6 +134,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     dispatchers = hass.data[DOMAIN]
     dispatcher = dispatchers.pop(entry.entry_id)
+    async with dispatcher.live.lock:
+        dispatcher.live.closed = True
     if not dispatchers:
         hide_panel(hass)
     if dispatcher.actions:
@@ -138,6 +148,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete this dispatcher's private history on removal, not on reload."""
     await NotificationHistory(hass, entry.entry_id).store.async_remove()
+    await LiveActivities(hass, entry.entry_id).store.async_remove()
 
 
 def _get_dispatcher(

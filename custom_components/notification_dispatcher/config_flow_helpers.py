@@ -117,6 +117,7 @@ def _profile_schema(
         ): SelectSelector(
             SelectSelectorConfig(
                 options=OPTIONAL_NOTIFICATION_TYPES,
+                translation_key="notification_type",
                 multiple=True,
             )
         ),

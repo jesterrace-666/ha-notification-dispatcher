@@ -18,7 +18,7 @@ from custom_components.notification_dispatcher.push_actions import EVENT_ACTION
 MONDAY = datetime(2026, 11, 23, 12, tzinfo=UTC)
 
 
-class ActionTests(DispatcherFixture, IsolatedAsyncioTestCase):
+class MobileFixture(DispatcherFixture):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.hass.config.language = "de"
@@ -59,6 +59,8 @@ class ActionTests(DispatcherFixture, IsolatedAsyncioTestCase):
         self.hass.services.async_register("notify", service, notify)
         return "notify." + service
 
+
+class ActionTests(MobileFixture, IsolatedAsyncioTestCase):
     def buttons(self, device, index=-1):
         return {
             a["title"]: a["action"]

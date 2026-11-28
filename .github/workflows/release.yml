@@ -54,6 +54,8 @@ jobs:
           VERSION="${{ steps.version.outputs.value }}"
           if [[ "$VERSION" == 1.* ]]; then
             echo "value=v$VERSION Herald" >> "$GITHUB_OUTPUT"
+          elif [[ "$VERSION" == 2.* ]]; then
+            echo "value=v$VERSION Pulse" >> "$GITHUB_OUTPUT"
           else
             echo "value=v$VERSION" >> "$GITHUB_OUTPUT"
           fi

@@ -34,6 +34,7 @@ class Endpoint:
     entry_id: str
     owner: str
     os: str
+    os_version: str = ""
 
 
 def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
@@ -65,6 +66,7 @@ def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
         reg.entry_id,
         reg.data.get("user_id", ""),
         str(reg.data.get("os_name", "")).lower(),
+        str(reg.data.get("os_version", "")),
     )
 
 

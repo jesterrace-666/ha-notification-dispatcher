@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN
+from .const import DOMAIN, TYPE_LIVE
 
 HISTORY_LIMIT = 50
 
@@ -43,7 +43,7 @@ class Delivery:
 
     def private_result(self) -> dict[str, Any]:
         if self.accepted:
-            status = "partial" if self.failed else "sent"
+            status = "partial" if self.failed or self.reason == "live_unsupported" else "sent"
         elif self.failed or self.reason == "no_notify_targets":
             status = "failed"
         elif self.reason == "not_attempted":
@@ -134,6 +134,9 @@ class NotificationHistory:
                     "routes": [],
                 }
                 items.append(entry)
+            elif note.kind == TYPE_LIVE:
+                # Advance only this account's row, never a former fallback recipient's.
+                entry.update(timestamp=note.timestamp, title=note.title, message=note.message)
             if stage:
                 # A phone can answer before another recipient's notify call returns.
                 for route in routes:

@@ -144,14 +144,22 @@
         "critical": "Critical",
         "warning": "Warning",
         "info": "Info",
-        "reminder": "Reminder"
+        "reminder": "Reminder",
+        "live": "Live"
       }
+    },
+    "live_mode": {
+      "options": { "update": "Start or update", "end": "End" }
     }
   },
   "services": {
     "send": {
       "name": "Send notification",
       "description": "Choose people or groups for push notifications. Select System notification (persistent) on its own or alongside them for an entry in the Home Assistant notification panel. Warnings and critical alerts appear there automatically.",
+      "sections": {
+        "live_activity": { "name": "Live activity (optional)" },
+        "appearance": { "name": "Appearance and app data (optional)" }
+      },
       "fields": {
         "title": {
           "name": "Title",
@@ -165,6 +173,13 @@
           "name": "Type",
           "description": "Delivery type. Critical bypasses schedule and home checks."
         },
+        "live_progress": { "name": "Progress", "description": "Optional percentage progress bar for live activities." },
+        "live_remaining": { "name": "Time remaining", "description": "The device runs the countdown. Send a new duration only when the estimate changes." },
+        "notification_icon": { "name": "Icon", "description": "Companion icon for supported devices and live activities." },
+        "icon_color": { "name": "Icon color", "description": "Accent color on supported devices." },
+        "data": { "name": "Additional app data", "description": "Optional Companion fields such as URL, sound or progress bar color. Leave empty when not needed." },
+        "live_mode": { "name": "Live action", "description": "Defaults to start or update. End removes the activity without sending another message." },
+        "live_id": { "name": "Activity ID", "description": "Only needed for changing titles or parallel activities with the same title. Use the same targets when updating or ending an activity." },
         "target": {
           "name": "Recipients",
           "description": "People, groups, or System notification (persistent) for the Home Assistant notification panel."

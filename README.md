@@ -4,7 +4,7 @@ Eine Custom Integration fuer Home Assistant, die Benachrichtigungen zentral an P
 
 ## Release-Linie
 
-Ab Version `1.0.0` traegt die `1.x`-Linie den Beinamen `Herald`.
+Die 1.x-Reihe heißt **Herald**, die 2.x-Reihe ab `2.0.0` **Pulse**.
 Der technische Name bleibt unveraendert:
 
 - Integration: `Notification Dispatcher`
@@ -18,7 +18,7 @@ Der technische Name bleibt unveraendert:
 - fest eingebautes Ziel `all`/`alle`, das alle konfigurierten Personen auswaehlt
 - fest eingebaute, nicht loeschbare Gruppe `Fallback` fuer Umleitungen
 - eigene Gruppen aus Personen anlegen, z.B. `familie`
-- Zustellung nach Typ steuern: `critical`, `warning`, `info`, `reminder`
+- Zustellung nach Typ steuern: `critical`, `warning`, `info`, `reminder`, `live`
 - Werktage und Wochenende mit kompakten Zeitfenstern wie `08:00-22:00` versehen
 - alternativ rund um die Uhr zustellen; gespeicherte Ruhezeiten berücksichtigen
 - optional nur zustellen, wenn die Person zuhause ist
@@ -30,7 +30,7 @@ Die Action erwartet im Kern:
 
 1. `title`
 2. `message`
-3. `type`: `critical`, `info`, `warning` oder `reminder`
+3. `type`: `critical`, `info`, `warning`, `reminder` oder `live`
 4. `target`: Personen, Dispatcher-Gruppen, `alle` oder `system`. Mehrere Ziele sind kombinierbar. Bei `critical` erreicht die Nachricht immer alle konfigurierten Personen.
 
 ## Benachrichtigen
@@ -94,6 +94,39 @@ Ein leeres Werktag- oder Wochenende-Feld bedeutet: an diesen Tagen nicht zustell
 Das Ziel `all` bzw. `alle` ist immer vorhanden und kann nicht geloescht werden. Zusaetzlich gibt es die feste Gruppe `fallback`, die nicht geloescht werden kann und fuer automatische Umleitungen genutzt wird. Weitere Gruppen kannst du in den Optionen anlegen, zum Beispiel `familie`.
 
 ## Action nutzen
+
+### Live-Aktivitäten ab 2.0 Pulse
+
+Unter **Benachrichtigen → Meine Erreichbarkeit → Nachrichtentypen** einmal **Live-Aktivitäten** einschalten. Bestehende Profile bleiben beim Update unverändert. Beim Senden wie bisher einen Empfänger oder eine Gruppe und den Typ **Live** wählen. Derselbe Titel und dieselbe Zielauswahl aktualisieren eine laufende Anzeige, statt weitere Banner zu erzeugen. Der Dispatcher beobachtet keine Sensoren: Die Automation liefert die neuen Werte, der Countdown läuft auf dem Gerät.
+
+```yaml
+action: notification_dispatcher.send
+data:
+  target: person.johannes
+  type: live
+  title: Waschmaschine
+  message: Spült
+  live_progress: 65
+  live_remaining: "00:12:00"
+  notification_icon: mdi:washing-machine
+  icon_color: [0, 145, 175]
+```
+
+Zum Aktualisieren dieselbe Aktion z. B. mit `message: Schleudert` und `live_progress: 90` aufrufen. Zum Beenden im Aktionseditor **Live-Aktivität → Live-Aktion → Beenden** wählen (ein eingetragener Abschlusstext wird nicht versandt). In YAML genügt:
+
+```yaml
+action: notification_dispatcher.send
+data:
+  target: person.johannes
+  type: live
+  title: Waschmaschine
+  live_mode: end
+```
+
+- **Darstellung:** Symbol und Farbe haben eigene Picker und bleiben für den laufenden Vorgang erhalten, bis du sie änderst. Fortschritt und Restzeit sind optional. Weitere Companion-Felder wie `url`, `progress_bar_color` oder `critical_text` lassen sich unter **Darstellung und App-Daten** als `data` mitgeben. Dynamische Inhalte (auch Link und Restzeit) bei jeder Aktualisierung mitgeben, auf der sie erscheinen sollen. Das Betriebssystem bestimmt die Darstellung. Die vier bisherigen Typen behalten ihre Prioritäten, persönlichen Aktionen und Systemmeldungen.
+- **Identität:** Bei wechselndem Titel oder gleichnamigen parallelen Vorgängen eine feste `live_id` pro Vorgang setzen. Ohne Kennung dient der Titel als Schlüssel. Auf iOS bleibt die anfangs angezeigte Überschrift unverändert; laufende Werte gehören in `message`. Die Reihenfolge der gewählten Ziele ist egal. Ein Fortschritt von 100 % beendet die Anzeige nicht von selbst.
+- **Privatsphäre und Regeln:** Start und Aktualisierung prüfen die jeweils aktuellen Typ-, Zeit-, Ruhe- und Ortsregeln, auch für die Fallback-Gruppe. Beenden entfernt nur bereits übergebene Anzeigen, auch nach einem HA-Neustart, und sendet keinen neuen Inhalt. Gerätereferenzen ohne Aktualisierung verfallen nach 30 Tagen. Im persönlichen Verlauf aktualisiert sich der Eintrag; es gibt keine Gelesen- oder Erinnern-Tasten für Live. Einen Glockeneintrag gibt es nur bei einem ausdrücklich gewählten bzw. als Notify-Ziel konfigurierten Systemziel.
+- **Voraussetzungen:** Aktuelle Companion-App, iPhone mit iOS 17.2+ und HA Core 2026.7+ bzw. Android 16+ für native Live Updates. Auf dem iPhone Live-Aktivitäten für Home Assistant erlauben; die App muss HA erreichen können. Auf Geräten mit Dynamic Island erscheint die Aktivität dort zusätzlich. Sende Änderungen bei einem neuen Zustand, nicht sekündlich. Eine Übergabe an die Companion-App ist keine Bestätigung, dass das Betriebssystem die Aktivität angezeigt hat. [Offizielle Anleitung mit Beispielen und Plattformgrenzen](https://companion.home-assistant.io/docs/notifications/live-activities/).
 
 ### Systemmeldungen
 

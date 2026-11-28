@@ -144,14 +144,22 @@
         "critical": "Kritisch",
         "warning": "Warnung",
         "info": "Info",
-        "reminder": "Erinnerung"
+        "reminder": "Erinnerung",
+        "live": "Live"
       }
+    },
+    "live_mode": {
+      "options": { "update": "Starten oder aktualisieren", "end": "Beenden" }
     }
   },
   "services": {
     "send": {
       "name": "Benachrichtigung senden",
       "description": "Wähle für einen Push Personen oder Gruppen. Wähle „Systemmeldung (dauerhaft)“ allein oder zusätzlich für einen Eintrag in der HA-Glocke. Warnungen und kritische Meldungen erscheinen dort automatisch.",
+      "sections": {
+        "live_activity": { "name": "Live-Aktivität (optional)" },
+        "appearance": { "name": "Darstellung und App-Daten (optional)" }
+      },
       "fields": {
         "title": {
           "name": "Titel",
@@ -165,6 +173,13 @@
           "name": "Typ",
           "description": "Zustelltyp. Kritisch umgeht Zeitfenster und Zuhause-Pruefung."
         },
+        "live_progress": { "name": "Fortschritt", "description": "Optionaler Fortschrittsbalken für Live-Aktivitäten in Prozent." },
+        "live_remaining": { "name": "Restzeit", "description": "Das Gerät zählt selbst herunter. Sende eine neue Restzeit nur, wenn sie sich ändert." },
+        "notification_icon": { "name": "Symbol", "description": "Mobile-App-Symbol für unterstützte Geräte und Live-Aktivitäten." },
+        "icon_color": { "name": "Symbolfarbe", "description": "Akzentfarbe auf unterstützten Geräten." },
+        "data": { "name": "Weitere App-Daten", "description": "Optional: Companion-Felder wie URL, Sound oder Fortschrittsfarbe. Ohne Zusatzdaten leer lassen." },
+        "live_mode": { "name": "Live-Aktion", "description": "Standard: starten oder aktualisieren. Beenden entfernt die Anzeige ohne weiteren Nachrichtentext." },
+        "live_id": { "name": "Vorgangskennung", "description": "Nur nötig, wenn sich der Titel ändert oder mehrere gleichnamige Vorgänge parallel laufen. Verwende beim Aktualisieren und Beenden dieselben Ziele." },
         "target": {
           "name": "Empfaenger",
           "description": "Personen, Gruppen oder „Systemmeldung (dauerhaft)“ für die Benachrichtigungsleiste."
