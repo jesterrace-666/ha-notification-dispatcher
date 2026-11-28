@@ -33,33 +33,20 @@ jobs:
           )
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check existing release tag
-        id: tag_check
-        shell: bash
-        run: |
-          VERSION="${{ steps.version.outputs.value }}"
-          git fetch --tags --force
-          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v$VERSION already exists - skipping release creation."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Build release name
         id: release_name
-        if: steps.tag_check.outputs.exists == 'false'
         shell: bash
         run: |
           VERSION="${{ steps.version.outputs.value }}"
           if [[ "$VERSION" == 1.* ]]; then
             echo "value=v$VERSION Herald" >> "$GITHUB_OUTPUT"
+          elif [[ "$VERSION" == 2.* ]]; then
+            echo "value=v$VERSION Pulse" >> "$GITHUB_OUTPUT"
           else
             echo "value=v$VERSION" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create release
-        if: steps.tag_check.outputs.exists == 'false'
+      - name: Create or update release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.value }}

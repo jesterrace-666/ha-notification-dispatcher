@@ -11,7 +11,7 @@ async function openPanel(t, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, locale: "de-DE" });
   const names = ("plus close trash-can-outline pencil-outline earth calendar-week-outline infinity clock-check-outline " +
     "home-outline information-outline alert-outline clock-outline alert-octagon-outline lock-outline check refresh " +
-    "history calendar-clock-outline filter-variant chevron-down email-outline menu").split(" ");
+    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse").split(" ");
   const paths = Object.fromEntries(names.map(name => {
     const value = mdi["mdi" + name.split("-").map(s => s[0].toUpperCase() + s.slice(1)).join("")];
     assert.ok(value, "Unknown Material Design icon " + name);
@@ -212,6 +212,9 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.equal(await page.evaluate(() => updates.length), 1);
     await page.getByLabel("Warnung", { exact: true }).uncheck();
     await page.getByLabel("Erinnerung", { exact: true }).check();
+    const live = page.getByRole("switch", { name: "Live-Aktivitäten", exact: true });
+    assert.equal(await live.isChecked(), false);
+    await live.check();
     await page.getByLabel("Diese Ruhezeit aufheben").check();
     if (process.env.HISTORY_SCREENSHOTS) {
       await page.screenshot({ path: path.join(process.env.HISTORY_SCREENSHOTS, "availability-" + layout + ".png") });
@@ -231,7 +234,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.equal(request.clear_quiet_hours, true);
     assert.deepEqual(request.settings.day_windows,{mon:"21:00-06:37",tue:"08:00-22:00",wed:"08:00-22:00",thu:"21:00-06:37",fri:"08:00-22:00"});
     assert.equal(request.settings.weekend_window, "");
-    assert.deepEqual(request.settings.enabled_types, ["info", "reminder"]);
+    assert.deepEqual(request.settings.enabled_types, ["info", "live", "reminder"]);
     await page.getByLabel("Nur wenn zuhause").uncheck();
     await page.evaluate(() => { window.fail = "preferences_changed"; });
     await save.click();

@@ -68,11 +68,13 @@ from .const import (
     TARGET_ALL,
     TYPE_CRITICAL,
     TYPE_INFO,
+    TYPE_LIVE,
     TYPE_REMINDER,
     TYPE_WARNING,
     WEEKDAYS,
 )
 from .history import Delivery, DispatchNote, NotificationHistory, linked_user_id
+from .live import LiveActivities, LiveRequest, supports_live
 from .push_actions import PushActions, endpoint
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +93,7 @@ TYPE_ICONS = {
     TYPE_WARNING: "⚠️",
     TYPE_CRITICAL: "🔥",
     TYPE_REMINDER: "⏰",
+    TYPE_LIVE: "📡",
 }
 
 SCOPE_ICON_ALL = "🌐"
@@ -129,14 +132,11 @@ class NotificationDispatcher:
         self.hass = hass
         self.entry = entry
         self.history = history
+        self.live = LiveActivities(hass, entry.entry_id)
         self.actions = PushActions(self, history) if history is not None else None
 
     async def async_send(self, call_data: dict[str, Any]) -> dict[str, Any]:
         """Send a notification according to configured profiles."""
-        message = str(call_data[ATTR_MESSAGE]).strip()
-        if not message:
-            raise ServiceValidationError("Message must not be empty")
-
         notification_type = str(
             call_data.get(ATTR_TYPE, DEFAULT_NOTIFICATION_TYPE)
         ).lower()
@@ -146,6 +146,47 @@ class NotificationDispatcher:
             )
 
         target_keys = _target_keys_from_call(self.hass, call_data, notification_type)
+        if "notification_icon" in call_data or "icon_color" in call_data:
+            data = dict(_coerce_payload_data(call_data.get(ATTR_DATA)))
+            if icon := call_data.get("notification_icon"):
+                data["notification_icon"] = icon
+            if color := call_data.get("icon_color"):
+                accent = "#{:02X}{:02X}{:02X}".format(*color)
+                data.update(notification_icon_color=accent, color=accent)
+            call_data = {**call_data, ATTR_DATA: data}
+
+        if notification_type != TYPE_LIVE:
+            if any(k in call_data for k in ("live_id", "live_mode", "live_progress", "live_remaining")):
+                raise ServiceValidationError("Live activity options require type: live")
+            return await self._async_dispatch(call_data, notification_type, target_keys)
+
+        request = LiveRequest.from_call(
+            self.entry.entry_id, _profile_target_keys(target_keys) or ["system"], call_data
+        )
+        dry_run = bool(call_data.get(ATTR_DRY_RUN, False))
+        async with self.live.lock:
+            if self.live.closed:
+                raise ServiceValidationError("Notification Dispatcher entry is not loaded")
+            if request.ending:
+                return await self.live.async_end(
+                    request.tag, dry_run=dry_run,
+                    continue_on_error=bool(call_data.get(ATTR_CONTINUE_ON_ERROR, True)),
+                )
+            if previous := self.live.active.get(request.tag):
+                request.row_id = previous["id"]
+            try:
+                return await self._async_dispatch(call_data, notification_type, target_keys, request)
+            finally:
+                if not dry_run:
+                    await self.live.async_remember(request)
+
+    async def _async_dispatch(
+        self, call_data: dict, notification_type: str, target_keys: list[str],
+        live: LiveRequest | None = None,
+    ) -> dict[str, Any]:
+        message = str(call_data.get(ATTR_MESSAGE, "")).strip()
+        if not message:
+            raise ServiceValidationError("Message must not be empty")
         persistent_requested = _persistent_target_requested(target_keys)
         profile_target_keys = _profile_target_keys(target_keys)
         profiles = (
@@ -177,7 +218,8 @@ class NotificationDispatcher:
             "persistent": [],
         }
         note = DispatchNote(
-            dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message
+            dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message,
+            **({"id": live.row_id} if live else {}),
         )
         # Bind owners before any service awaits; later person/account edits cannot
         # transfer an earlier dispatch to another user's inbox.
@@ -199,7 +241,7 @@ class NotificationDispatcher:
             if system_attempted:
                 return bool(result["persistent"])
             system_attempted = True
-            notification_id = _persistent_notification_id(notification_type, raw_title)
+            notification_id = live.tag if live else _persistent_notification_id(notification_type, raw_title)
             delivery = {
                 "target": "persistent_notification.create",
                 ATTR_NOTIFICATION_ID: notification_id,
@@ -220,13 +262,15 @@ class NotificationDispatcher:
                     raise
                 return False
             else:
+                if live:
+                    live.bell = True
                 result["persistent"].append(delivery)
                 return True
 
         try:
             if should_send_persistent:
                 await send_system_once()
-            payload_data = _deep_merge(
+            payload_data = live.payload if live else _deep_merge(
                 _default_payload_data(notification_type), extra_data
             )
             for route in direct:
@@ -250,6 +294,7 @@ class NotificationDispatcher:
                     title=mobile_title,
                     message=message,
                     payload_data=payload_data,
+                    live=live,
                     send_system_once=send_system_once,
                     dry_run=dry_run,
                     continue_on_error=continue_on_error,
@@ -265,6 +310,7 @@ class NotificationDispatcher:
                     message=message,
                     notification_type=notification_type,
                     payload_data=payload_data,
+                    live=live,
                     send_system_once=send_system_once,
                     dry_run=dry_run,
                     continue_on_error=continue_on_error,
@@ -455,6 +501,7 @@ class NotificationDispatcher:
         title: str,
         message: str,
         payload_data: dict[str, Any],
+        live: LiveRequest | None,
         send_system_once: Callable[[], Awaitable[bool]],
         dry_run: bool,
         continue_on_error: bool,
@@ -478,6 +525,15 @@ class NotificationDispatcher:
             return
 
         for target in targets:
+            device = None
+            if live and target != "notify.persistent_notification":
+                device = endpoint(self.hass, target)
+                if device is None or not supports_live(device):
+                    route.reason = "live_unsupported"
+                    result["skipped"].append(
+                        {"profile": _profile_name(profile), "target": target, "reason": route.reason}
+                    )
+                    continue
             if dry_run and target != "notify.persistent_notification":
                 sent = {
                     "profile": _profile_name(profile),
@@ -496,14 +552,24 @@ class NotificationDispatcher:
                         route.failed += 1
                         route.reason = "notify_failed"
                     continue
-                actionable = (
-                    self.actions is not None
-                    and await self.actions.async_send_initial(route, target, title, message, payload_data)
-                )
-                if not actionable:
-                    await self._async_send_to_target(
-                        target=target, title=title, message=message, payload_data=payload_data
+                actionable = False
+                if live and device:
+                    if device.entry_id not in live.devices:
+                        await self.hass.services.async_call(
+                            "notify", device.service,
+                            {"title": title, "message": message, "data": dict(payload_data)},
+                            blocking=True,
+                        )
+                        live.devices[device.entry_id] = [device.service, device.owner]
+                else:
+                    actionable = (
+                        self.actions is not None
+                        and await self.actions.async_send_initial(route, target, title, message, payload_data)
                     )
+                    if not actionable:
+                        await self._async_send_to_target(
+                            target=target, title=title, message=message, payload_data=payload_data
+                        )
             except Exception as err:
                 # Notify integrations can also propagate transport or schema errors.
                 route.failed += 1
@@ -543,6 +609,7 @@ class NotificationDispatcher:
         message: str,
         notification_type: str,
         payload_data: dict[str, Any],
+        live: LiveRequest | None,
         send_system_once: Callable[[], Awaitable[bool]],
         dry_run: bool,
         continue_on_error: bool,
@@ -602,6 +669,7 @@ class NotificationDispatcher:
                     ),
                     message=message,
                     payload_data=payload_data,
+                    live=live,
                     send_system_once=send_system_once,
                     dry_run=dry_run,
                     continue_on_error=continue_on_error,

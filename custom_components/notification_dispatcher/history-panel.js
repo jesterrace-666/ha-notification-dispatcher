@@ -10,7 +10,8 @@ const words = {
     all: "Alle Vorgänge", problems: "Nicht zugestellt", forwarded: "Fallback",
     loading: "Verlauf wird geladen …", empty: "Noch keine Nachrichten für dich.",
     noMatch: "Keine passenden Nachrichten.", error: "Verlauf konnte nicht geladen werden.",
-    info: "Info", warning: "Warnung", critical: "Kritisch", reminder: "Erinnerung",
+    info: "Info", warning: "Warnung", critical: "Kritisch", reminder: "Erinnerung", live: "Live",
+    live_unsupported: "Dieses Ziel unterstützt keine Live-Aktivitäten",
     sent: "Übergeben", partial: "Teilweise übergeben", blocked: "Nicht zugestellt",
     failed: "Versand fehlgeschlagen", not_attempted: "Versand abgebrochen",
     person_not_home: "Nur zuhause: keine Anwesenheit erkannt",
@@ -39,7 +40,8 @@ const words = {
     all: "All activity", problems: "Not delivered", forwarded: "Fallback",
     loading: "Loading history …", empty: "No notifications for you yet.",
     noMatch: "No matching notifications.", error: "Could not load notification history.",
-    info: "Info", warning: "Warning", critical: "Critical", reminder: "Reminder",
+    info: "Info", warning: "Warning", critical: "Critical", reminder: "Reminder", live: "Live",
+    live_unsupported: "This target does not support live activities",
     sent: "Handed off", partial: "Partially handed off", blocked: "Not delivered",
     failed: "Delivery failed", not_attempted: "Dispatch interrupted",
     person_not_home: "Home-only rule: home condition not met",
@@ -58,7 +60,7 @@ const words = {
   },
 };
 
-const icons = { info: "information-outline", warning: "alert-outline", critical: "alert-octagon-outline", reminder: "clock-outline" };
+const icons = { info: "information-outline", warning: "alert-outline", critical: "alert-octagon-outline", reminder: "clock-outline", live: "pulse" };
 const element = (tag, text, cls) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;

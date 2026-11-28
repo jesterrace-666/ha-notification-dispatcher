@@ -7,7 +7,7 @@ const strings = {
     hours: "Zustellzeiten", always: "Rund um die Uhr", scheduled: "Wochenplan",
     full: "24 Stunden · 7 Tage", delivery: "Zustellung", locked: "Immer aktiv", criticalType: "Kritisch",
     home: "Nur wenn zuhause", types: "Nachrichtentypen", pending: "Ungespeicherte Änderungen",
-    info: "Info", warning: "Warnung", reminder: "Erinnerung",
+    info: "Info", warning: "Warnung", reminder: "Erinnerung", live: "Live-Aktivitäten",
     critical: "Kritische Meldungen werden immer zugestellt.", quiet: "Gespeicherte Ruhezeit", clearQuiet: "Diese Ruhezeit aufheben",
     save: "Speichern", saving: "Wird gespeichert …", discard: "Verwerfen", reload: "Neu laden",
     loading: "Erreichbarkeit wird geladen …", saved: "Erreichbarkeit gespeichert.",
@@ -21,7 +21,7 @@ const strings = {
     hours: "Delivery hours", always: "Around the clock", scheduled: "Week plan",
     full: "24 hours · 7 days", delivery: "Delivery", locked: "Always on", criticalType: "Critical",
     home: "Only when home", types: "Notification types", pending: "Unsaved changes",
-    info: "Info", warning: "Warning", reminder: "Reminder",
+    info: "Info", warning: "Warning", reminder: "Reminder", live: "Live activities",
     critical: "Critical notifications are always delivered.", quiet: "Saved quiet hours", clearQuiet: "Remove these quiet hours",
     save: "Save", saving: "Saving …", discard: "Discard", reload: "Reload",
     loading: "Loading availability …", saved: "Availability saved.",
@@ -32,8 +32,8 @@ const strings = {
     invalid: "Check the time windows.", invalidProfile: "A saved time window is invalid. Ask an administrator to check it.",
   },
 };
-const types = ["info", "warning", "reminder"];
-const typeIcons = {info:"information-outline", warning:"alert-outline", reminder:"clock-outline"};
+const types = ["info", "warning", "reminder", "live"];
+const typeIcons = {info:"information-outline", warning:"alert-outline", reminder:"clock-outline", live:"pulse"};
 const command = "notification_dispatcher/preferences";
 
 class DispatcherAvailability extends HTMLElement {
