@@ -26,6 +26,8 @@ Der technische Name bleibt unveraendert:
 - automatische Fallback-Zustellung: wenn ein Ziel wegen Zeitfenster, DND oder Zuhause-Pruefung nicht erreicht wird
 - Icons vor dem Titel und persistente Home-Assistant-Benachrichtigung fuer `warning` und `critical`
 
+Bei einem persönlichen Push stehen nur Personensymbol und Nachrichtentyp vor dem Titel, z. B. **👤 📡 Waschmaschine** bei einer Live-Aktivität. Gruppennamen und Fallback-Hinweise bleiben sichtbar.
+
 Die Action erwartet im Kern:
 
 1. `title`
