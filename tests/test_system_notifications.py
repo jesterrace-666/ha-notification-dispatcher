@@ -109,6 +109,12 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
         self.assertEqual(second["notification_id"], first["notification_id"])
         self.assertEqual(second["message"], "Version 2")
 
+    async def test_live_bell_shows_only_scope_and_the_callers_title(self):
+        for title in ("Waschmaschine", "📡 Dachantenne"):
+            with self.subTest(title=title):
+                await self.send(target="system", type="live", title=title)
+                self.assertEqual(self.bell_events[-1]["title"], f"🖥️ {title}")
+
     async def test_automatic_system_copy_with_or_without_explicit_target(self):
         self.entry.options["groups"].append({"name": "Admins", "group_members": ["j"]})
         for kind in ("warning", "critical"):
