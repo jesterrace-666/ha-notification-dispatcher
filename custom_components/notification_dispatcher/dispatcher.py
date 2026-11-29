@@ -1030,7 +1030,7 @@ def _recipient_scope_prefix(
 
     matched_profile_names = _matched_profile_names(entry, requested_keys)
     if len(matched_profile_names) <= 1:
-        return f"{SCOPE_ICON_PERSONAL} Persoenlich"
+        return SCOPE_ICON_PERSONAL
     return f"{SCOPE_ICON_GROUP} Mehrere"
 
 

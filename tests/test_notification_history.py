@@ -128,8 +128,7 @@ class HistoryTests(DispatcherFixture, IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(self.pushes["linda"], [])
-        self.assertTrue(self.pushes["johannes"][0]["title"].startswith("FB: @Linda "))
-        self.assertNotIn("Persoenlich", self.pushes["johannes"][0]["title"])
+        self.assertEqual(self.pushes["johannes"][0]["title"], "FB: @Linda ℹ️ Büro")
         self.assertEqual(
             self.rows("johannes")[0]["routes"],
             [{"status": "sent", "reason": None, "fallback": None, "for": ["Linda"]}],

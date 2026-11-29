@@ -55,7 +55,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         first = self.phones["linda"][0]
         tag = first["data"]["tag"]
         self.assertRegex(tag, r"^nd_live_[a-f0-9]{32}$")
-        self.assertIn("Büro", first["title"])
+        self.assertEqual(first["title"], "👤 📡 Büro")
         self.assertEqual(
             first["data"],
             {

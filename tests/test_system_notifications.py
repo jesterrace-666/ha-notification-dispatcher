@@ -11,7 +11,11 @@ from homeassistant.core import HomeAssistant, callback
 
 from custom_components.notification_dispatcher import async_setup
 from custom_components.notification_dispatcher.const import DOMAIN
-from custom_components.notification_dispatcher.dispatcher import NotificationDispatcher
+from custom_components.notification_dispatcher.dispatcher import (
+    SCOPE_ICON_PERSONAL,
+    TYPE_ICONS,
+    NotificationDispatcher,
+)
 from custom_components.notification_dispatcher.sensor import (
     async_setup_entry as setup_targets,
 )
@@ -98,7 +102,9 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
             message="Version 2",
         )
         self.assertEqual(len(self.pushes), 1)
-        self.assertIn("Persoenlich", self.pushes[0]["title"])
+        self.assertEqual(
+            self.pushes[0]["title"], f"{SCOPE_ICON_PERSONAL} {TYPE_ICONS['info']} Update"
+        )
         self.assertEqual(len(self.bell_events), 2)
         second = self.bell_events[-1]
         self.assertEqual(second["title"], first["title"])
