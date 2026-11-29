@@ -55,7 +55,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         first = self.phones["linda"][0]
         tag = first["data"]["tag"]
         self.assertRegex(tag, r"^nd_live_[a-f0-9]{32}$")
-        self.assertEqual(first["title"], "👤 📡 Büro")
+        self.assertEqual(first["title"], "👤 Büro")
         self.assertEqual(
             first["data"],
             {
@@ -75,6 +75,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
             },
         )
         await self.live(message="Schleudern", live_progress=100)
+        self.assertEqual(self.phones["linda"][1]["title"], "👤 Büro")
         updated = self.phones["linda"][1]["data"]
         self.assertEqual(updated["tag"], tag)
         self.assertEqual(updated["notification_icon"], "mdi:washing-machine")
@@ -93,7 +94,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         linda["only_when_home"] = True
         await self.live(message="Nur für Vertretung")
         tag = self.phones["johannes"][-1]["data"]["tag"]
-        self.assertEqual(self.phones["johannes"][-1]["title"], "↪️ 📡 Büro")
+        self.assertEqual(self.phones["johannes"][-1]["title"], "↪️ Büro")
         self.assertEqual(
             self.phones["johannes"][-1]["message"], "Nur für Vertretung\n\nFB: @Linda"
         )
@@ -128,8 +129,8 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
             {"name": "Admins", "group_members": ["linda", "johannes"]}
         )
         for target, title, body in (
-            (["linda", "johannes"], "👥 📡 Waschmaschine", "Spült"),
-            ("admins", "🏷️ 📡 Waschmaschine", "Spült\n\n@Admins"),
+            (["linda", "johannes"], "👥 Waschmaschine", "Spült"),
+            ("admins", "🏷️ Waschmaschine", "Spült\n\n@Admins"),
         ):
             await self.live(
                 target,
@@ -184,6 +185,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
 
     async def test_identity_per_audience_and_id_and_end_does_not_cross_devices(self):
         await self.live("all", live_id="washer")
+        self.assertEqual(self.phones["linda"][-1]["title"], "🌐 Büro")
         shared = self.phones["linda"][-1]["data"]["tag"]
         await self.live("linda", live_id="washer")
         private = self.phones["linda"][-1]["data"]["tag"]

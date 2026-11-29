@@ -9,7 +9,7 @@ TYPE_ICONS = {
     TYPE_WARNING: "⚠️",
     TYPE_CRITICAL: "🔥",
     TYPE_REMINDER: "⏰",
-    TYPE_LIVE: "📡",
+    TYPE_LIVE: "",
 }
 
 
@@ -23,11 +23,11 @@ class Audience(StrEnum):
 
 
 def _type_and_title(kind: str, title: str) -> str:
-    return f"{TYPE_ICONS.get(kind, '🔔')} {title.strip()}".rstrip()
+    return f"{TYPE_ICONS.get(kind, '🔔')} {title.strip()}".strip()
 
 
 def compact_title(audience: Audience, kind: str, title: str) -> str:
-    return f"{audience} {_type_and_title(kind, title)}"
+    return f"{audience} {_type_and_title(kind, title)}".rstrip()
 
 
 def is_notification_message(message: str) -> bool:

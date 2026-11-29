@@ -26,7 +26,7 @@ Der technische Name bleibt unveraendert:
 - automatische Fallback-Zustellung: wenn ein Ziel wegen Zeitfenster, DND oder Zuhause-Pruefung nicht erreicht wird
 - Icons vor dem Titel und persistente Home-Assistant-Benachrichtigung fuer `warning` und `critical`
 
-Ab **2.0.2 Pulse** stehen vor deinem Titel nur zwei Symbole: Empfängerkreis und Nachrichtentyp. Beispiel für eine Live-Aktivität an zwei Personen: **👥 📡 Waschmaschine**. Das erste Symbol bedeutet: 👤 eine Person, 👥 mehrere einzeln gewählte Personen, 🏷️ Dispatcher-Gruppe, 🌐 alle, ↪️ Weiterleitung, 🖥️ HA-Glocke. Mitglieder einer ausgewählten Gruppe sehen deren Namen (z. B. `@Admins`) unter dem Push-Text.
+Bei Live-Aktivitäten steht nur das Empfänger-Symbol vor deinem Titel, zum Beispiel **👥 Waschmaschine**. Bei anderen Nachrichten folgt auf das Empfänger-Symbol der Nachrichtentyp, zum Beispiel **👥 ⚠️ Luftfeuchtigkeit im Büro**. Das Empfänger-Symbol bedeutet: 👤 eine Person, 👥 mehrere einzeln gewählte Personen, 🏷️ Dispatcher-Gruppe, 🌐 alle, ↪️ Weiterleitung, 🖥️ HA-Glocke. Mitglieder einer ausgewählten Gruppe sehen deren Namen (z. B. `@Admins`) unter dem Push-Text.
 
 Die Action erwartet im Kern:
 
