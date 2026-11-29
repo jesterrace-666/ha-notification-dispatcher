@@ -128,7 +128,10 @@ class HistoryTests(DispatcherFixture, IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(self.pushes["linda"], [])
-        self.assertEqual(self.pushes["johannes"][0]["title"], "FB: @Linda ℹ️ Büro")
+        self.assertEqual(self.pushes["johannes"][0]["title"], "↪️ ℹ️ Büro")
+        self.assertEqual(
+            self.pushes["johannes"][0]["message"], "Hohe Luftfeuchtigkeit\n\nFB: @Linda"
+        )
         self.assertEqual(
             self.rows("johannes")[0]["routes"],
             [{"status": "sent", "reason": None, "fallback": None, "for": ["Linda"]}],
@@ -170,15 +173,45 @@ class HistoryTests(DispatcherFixture, IsolatedAsyncioTestCase):
         self.assertEqual(
             self.rows("johannes")[0]["routes"][0]["for"], ["Linda", "Mara"]
         )
-        self.assertTrue(
-            self.pushes["johannes"][0]["title"].startswith("FB: @Linda +1 ")
+        self.assertEqual(self.pushes["johannes"][0]["title"], "↪️ ℹ️ Büro")
+        self.assertEqual(
+            self.pushes["johannes"][0]["message"],
+            "Hohe Luftfeuchtigkeit\n\nFB: @Linda +1",
         )
         self.assertEqual(len(self.rows("linda")[0]["routes"]), 1)
         await self.send("alle")
         self.assertEqual(len(self.pushes["johannes"]), 2)
-        self.assertNotIn("FB:", self.pushes["johannes"][-1]["title"])
+        self.assertEqual(self.pushes["johannes"][-1]["title"], "🌐 ℹ️ Büro")
+        self.assertEqual(
+            self.pushes["johannes"][-1]["message"], "Hohe Luftfeuchtigkeit"
+        )
         self.assertEqual(self.rows("mara")[0]["routes"][0]["fallback"], "already_sent")
         self.assertEqual(self.rows("johannes")[0]["routes"][0]["for"], [])
+
+    async def test_group_names_only_appear_in_each_members_own_push_body(self):
+        self.entry.options["groups"].extend(
+            [
+                {"name": "Admins", "group_members": ["linda", "johannes"]},
+                {"name": "Technik", "group_members": ["johannes"]},
+            ]
+        )
+        await self.send(
+            ["admins", "technik", "mara"], title="System: Alle @Admins", message="Text"
+        )
+        for user, icon, body in (
+            ("linda", "🏷️", "Text\n\n@Admins"),
+            ("johannes", "🏷️", "Text\n\n@Admins · @Technik"),
+            ("mara", "👥", "Text"),
+        ):
+            self.assertEqual(
+                self.pushes[user][-1]["title"], f"{icon} ℹ️ System: Alle @Admins"
+            )
+            self.assertEqual(self.pushes[user][-1]["message"], body)
+            self.assertEqual(self.rows(user)[0]["message"], "Text")
+        await self.send(["alle", "admins"], title="")
+        for user in self.pushes:
+            self.assertEqual(self.pushes[user][-1]["title"], "🌐 ℹ️")
+            self.assertNotIn("@Admins", self.pushes[user][-1]["message"])
 
     async def test_partial_failed_and_interrupted_send(self):
         self.profiles[0]["only_when_home"] = True

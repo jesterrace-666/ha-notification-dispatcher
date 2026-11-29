@@ -93,7 +93,10 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         linda["only_when_home"] = True
         await self.live(message="Nur für Vertretung")
         tag = self.phones["johannes"][-1]["data"]["tag"]
-        self.assertIn("FB: @Linda", self.phones["johannes"][-1]["title"])
+        self.assertEqual(self.phones["johannes"][-1]["title"], "↪️ 📡 Büro")
+        self.assertEqual(
+            self.phones["johannes"][-1]["message"], "Nur für Vertretung\n\nFB: @Linda"
+        )
         self.assertFalse(self.phones["linda"])
         self.assertEqual(self.rows("linda")[0]["routes"][0]["fallback"], "sent")
         self.hass.states.async_set("person.linda", "home")
@@ -117,6 +120,30 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertFalse(self.phones["mara"])
         self.assertFalse(self.dispatcher.live.active)
         self.assertFalse((await self.live(live_mode="end"))["sent"])
+
+    async def test_multiple_people_and_group_live_activity_use_only_symbols_in_title(
+        self,
+    ):
+        self.entry.options["groups"].append(
+            {"name": "Admins", "group_members": ["linda", "johannes"]}
+        )
+        for target, title, body in (
+            (["linda", "johannes"], "👥 📡 Waschmaschine", "Spült"),
+            ("admins", "🏷️ 📡 Waschmaschine", "Spült\n\n@Admins"),
+        ):
+            await self.live(
+                target,
+                title="Waschmaschine",
+                message="Spült",
+                notification_icon="mdi:washing-machine",
+            )
+            for user in ("linda", "johannes"):
+                push = self.phones[user][-1]
+                self.assertEqual((push["title"], push["message"]), (title, body))
+                self.assertTrue(push["data"]["live_update"])
+                self.assertEqual(
+                    push["data"]["notification_icon"], "mdi:washing-machine"
+                )
 
     async def test_disabled_type_dnd_and_day_window_do_not_push(self):
         linda, johannes, _ = self.profiles

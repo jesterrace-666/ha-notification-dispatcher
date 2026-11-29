@@ -26,7 +26,7 @@ Der technische Name bleibt unveraendert:
 - automatische Fallback-Zustellung: wenn ein Ziel wegen Zeitfenster, DND oder Zuhause-Pruefung nicht erreicht wird
 - Icons vor dem Titel und persistente Home-Assistant-Benachrichtigung fuer `warning` und `critical`
 
-Bei einem persönlichen Push stehen nur Personensymbol und Nachrichtentyp vor dem Titel, z. B. **👤 📡 Waschmaschine** bei einer Live-Aktivität. Gruppennamen und Fallback-Hinweise bleiben sichtbar.
+Ab **2.0.2 Pulse** stehen vor deinem Titel nur zwei Symbole: Empfängerkreis und Nachrichtentyp. Beispiel für eine Live-Aktivität an zwei Personen: **👥 📡 Waschmaschine**. Das erste Symbol bedeutet: 👤 eine Person, 👥 mehrere einzeln gewählte Personen, 🏷️ Dispatcher-Gruppe, 🌐 alle, ↪️ Weiterleitung, 🖥️ HA-Glocke. Mitglieder einer ausgewählten Gruppe sehen deren Namen (z. B. `@Admins`) unter dem Push-Text.
 
 Die Action erwartet im Kern:
 
@@ -41,7 +41,7 @@ Unter **Seitenleiste → Benachrichtigen → Verlauf** siehst du die letzten 50 
 
 - Dein HA-Benutzerkonto muss mit deiner konfigurierten HA-Person verknüpft sein. Ohne diese Zuordnung bleibt der Verlauf leer. Jeder sieht nur seine eigenen Nachrichten, auch Administratoren. Ein später verknüpftes Konto übernimmt keinen fremden Verlauf.
 - Eine blockierte Nachricht nennt den Grund (etwa Ruhezeit, Zeitfenster oder Zuhause-Regel) und den tatsächlichen Ausgang der Weiterleitung. „Übergeben“ bedeutet, dass der Notify-Aufruf erfolgreich war; es ist keine Empfangsbestätigung vom Handy.
-- Der Fallback-Push beginnt z. B. mit **FB: @Linda**. Bei mehreren ursprünglichen Empfängern bleibt der Titel kurz (**FB: @Linda +1**); im eigenen Verlauf der Vertretung stehen die Namen, aber keine fremden Standort- oder Ruhezeitgründe.
+- Eine Weiterleitung zeigt ↪️ im Titel und **FB: @Linda** bzw. **FB: @Linda +1** unter dem Nachrichtentext. Im eigenen Verlauf der Vertretung stehen die Namen, aber keine fremden Standort- oder Ruhezeitgründe.
 - Der Verlauf bleibt bei HA-Neustarts erhalten und wird beim Entfernen der Integration gelöscht. Die HA-Glocke für dauerhafte Systemmeldungen bleibt davon unabhängig.
 
 ### Meine Erreichbarkeit
@@ -144,7 +144,7 @@ data:
 ```
 
 Für einen zusätzlichen Push an Johannes wählst du beide Ziele oder setzt in YAML
-`target: [system, person.johannes]`. Die Glocke zeigt **System** und den Titel,
+`target: [system, person.johannes]`. Die Glocke zeigt 🖥️ und das Typ-Symbol vor dem Titel,
 der Push zeigt den Empfängerkreis. Bei `warning` und `critical` entsteht der
 Systemeintrag automatisch genau einmal. Bei gleichem Titel und Typ aktualisiert
 der nächste Aufruf denselben Eintrag. Die zurückgegebene

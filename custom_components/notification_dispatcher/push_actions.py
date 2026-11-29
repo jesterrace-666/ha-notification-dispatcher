@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_PERSON_ENTITY_ID, CONF_PROFILE_ID
 from .history import Delivery, NotificationHistory
+from .presentation import is_notification_message, repeat_text
 
 if TYPE_CHECKING:
     from .dispatcher import NotificationDispatcher
@@ -108,15 +109,6 @@ def _buttons(
     }
 
 
-def _is_notification(message: str) -> bool:
-    return not message.startswith("command_") and message not in {
-        "clear_notification",
-        "remove_channel",
-        "request_location_update",
-        "TTS",
-    }
-
-
 class PushActions:
     def __init__(
         self, dispatcher: NotificationDispatcher, history: NotificationHistory
@@ -147,14 +139,14 @@ class PushActions:
             pass  # Let an in-flight handoff finish before closing its private store.
 
     async def async_send_initial(
-        self, route: Delivery, target: str, title: str, message: str, data: dict
+        self, route: Delivery, target: str, title: str, message: str, data: dict, *, detail: str
     ) -> bool:
         """Return False to use the unchanged non-actionable notify path."""
         if (
             self._closed
             or not route.owner
             or not route.profile.get(CONF_PROFILE_ID)
-            or not _is_notification(message)
+            or not is_notification_message(message)
         ):
             return False
         device = endpoint(self.hass, target)
@@ -170,6 +162,7 @@ class PushActions:
                 "profile": route.profile[CONF_PROFILE_ID],
                 "person": route.profile[CONF_PERSON_ENTITY_ID],
                 "title": title,
+                "detail": detail,
                 "data": data,
                 "devices": {},
             }
@@ -294,7 +287,8 @@ class PushActions:
             return
         payload, ticket = prepared
         try:
-            await self._send(device, push["title"], row["message"], payload)
+            title, message = repeat_text(push, row)
+            await self._send(device, title, message, payload)
         except Exception as err:  # noqa: BLE001 - isolate notify transport failures
             _LOGGER.warning(
                 "Personal reminder notify call failed for %s (%s)",

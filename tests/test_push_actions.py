@@ -79,6 +79,59 @@ class ActionTests(MobileFixture, IsolatedAsyncioTestCase):
     def route(self, owner="linda"):
         return self.rows(owner)[0]["routes"][0]
 
+    async def test_group_commands_stay_literal_and_android_menu_retains_group_detail(
+        self,
+    ):
+        self.entry.options["groups"].append(
+            {"name": "Admins", "group_members": ["linda"]}
+        )
+        self.mobile["config_entries"]["webhook_linda"].data["os_name"] = "Android"
+        for command in (
+            "clear_notification",
+            "clear_badge",
+            "update_widgets",
+            "command_activity",
+            "TTS",
+        ):
+            await self.send("admins", message=command, data={"tag": "door"})
+            sent = self.phones["linda"][-1]
+            self.assertEqual(sent["message"], command)
+            self.assertEqual(sent["data"], {"tag": "door"})
+        await self.send("admins", message="Bitte prüfen")
+        await self.press(self.buttons("linda")["Erinnern ..."])
+        await self.press(self.buttons("linda")["5 Min."])
+        await self.dispatcher.actions.async_due(
+            datetime.fromisoformat(self.route()["due"])
+        )
+        for sent in self.phones["linda"][-3:]:
+            self.assertEqual(sent["title"], "🏷️ ℹ️ Büro")
+            self.assertEqual(sent["message"], "Bitte prüfen\n\n@Admins")
+
+    async def test_reminders_queued_before_upgrade_compact_only_generated_prefix(self):
+        for old, icon, detail in (
+            ("🌐 Alle", "🌐", ""),
+            ("👥 Mehrere", "👥", ""),
+            ("👥 Gruppen", "🏷️", ""),
+            ("👤 Persoenlich", "👤", ""),
+            ("👤", "👤", ""),
+            ("👥 @Admins", "🏷️", "@Admins"),
+            ("FB: @Linda +1", "↪️", "FB: @Linda +1"),
+        ):
+            with self.subTest(old=old):
+                await self.send(title="Alle: FB: @Linda", message="Text")
+                await self.press(self.buttons("linda")["5 Min."])
+                _, _, saved = next(self.dispatcher.history.receipts("linda"))
+                saved.pop("detail")
+                saved["title"] = f"{old} ℹ️ Alle: FB: @Linda"
+                await self.dispatcher.actions.async_due(
+                    datetime.fromisoformat(self.route()["due"])
+                )
+                sent = self.phones["linda"][-1]
+                self.assertEqual(sent["title"], f"{icon} ℹ️ Alle: FB: @Linda")
+                self.assertEqual(
+                    sent["message"], f"Text\n\n{detail}" if detail else "Text"
+                )
+
     async def test_ios_actions_are_optional_private_and_unique_per_delivery_and_device(
         self,
     ):
