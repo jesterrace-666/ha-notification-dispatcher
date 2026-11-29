@@ -11,11 +11,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from custom_components.notification_dispatcher import async_setup
 from custom_components.notification_dispatcher.const import DOMAIN
-from custom_components.notification_dispatcher.dispatcher import (
-    SCOPE_ICON_PERSONAL,
-    TYPE_ICONS,
-    NotificationDispatcher,
-)
+from custom_components.notification_dispatcher.dispatcher import NotificationDispatcher
+from custom_components.notification_dispatcher.presentation import TYPE_ICONS, Audience
 from custom_components.notification_dispatcher.sensor import (
     async_setup_entry as setup_targets,
 )
@@ -91,8 +88,9 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             first["notification_id"], result["persistent"][0]["notification_id"]
         )
-        self.assertTrue(first["title"].startswith("System "))
-        self.assertTrue(first["title"].endswith(" Update"))
+        self.assertEqual(
+            first["title"], f"{Audience.SYSTEM} {TYPE_ICONS['info']} Update"
+        )
 
         await self.send(
             entities=[
@@ -103,7 +101,7 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(self.pushes), 1)
         self.assertEqual(
-            self.pushes[0]["title"], f"{SCOPE_ICON_PERSONAL} {TYPE_ICONS['info']} Update"
+            self.pushes[0]["title"], f"{Audience.PERSONAL} {TYPE_ICONS['info']} Update"
         )
         self.assertEqual(len(self.bell_events), 2)
         second = self.bell_events[-1]
@@ -120,11 +118,19 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
                     self.pushes.clear()
                     await self.send(target=targets, type=kind)
                     self.assertEqual(len(self.bell_events), 1)
-                    self.assertTrue(self.bell_events[0]["title"].startswith("System "))
+                    self.assertEqual(
+                        self.bell_events[0]["title"],
+                        f"{Audience.SYSTEM} {TYPE_ICONS[kind]} Update",
+                    )
+                    self.assertEqual(self.bell_events[0]["message"], "Version 1")
                     self.assertEqual(len(self.pushes), 1)
-                    self.assertIn(
-                        "@Admins" if kind == "warning" else "Alle",
-                        self.pushes[0]["title"],
+                    scope = Audience.GROUP if kind == "warning" else Audience.ALL
+                    self.assertEqual(
+                        self.pushes[0]["title"], f"{scope} {TYPE_ICONS[kind]} Update"
+                    )
+                    self.assertEqual(
+                        self.pushes[0]["message"],
+                        "Version 1\n\n@Admins" if kind == "warning" else "Version 1",
                     )
 
     async def test_people_only_all_and_explicit_system(self):
@@ -167,6 +173,16 @@ class SystemNotificationTests(IsolatedAsyncioTestCase):
                 self.pushes.clear()
                 result = await self.send(target="person.johannes", type=kind)
                 self.assertEqual(len(self.bell_events), 1)
-                self.assertTrue(self.bell_events[0]["title"].startswith("System "))
-                self.assertTrue(self.pushes[0]["title"].startswith("FB: @Johannes "))
+                self.assertEqual(
+                    self.bell_events[0]["title"],
+                    f"{Audience.SYSTEM} {TYPE_ICONS[kind]} Update",
+                )
+                self.assertEqual(self.bell_events[0]["message"], "Version 1")
+                self.assertEqual(
+                    self.pushes[0]["title"],
+                    f"{Audience.FALLBACK} {TYPE_ICONS[kind]} Update",
+                )
+                self.assertEqual(
+                    self.pushes[0]["message"], "Version 1\n\nFB: @Johannes"
+                )
                 self.assertEqual(len(result["persistent"]), 1)

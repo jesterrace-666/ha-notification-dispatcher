@@ -75,6 +75,7 @@ from .const import (
 )
 from .history import Delivery, DispatchNote, NotificationHistory, linked_user_id
 from .live import LiveActivities, LiveRequest, supports_live
+from .presentation import Audience, compact_title, mobile_body
 from .push_actions import PushActions, endpoint
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,17 +89,6 @@ TARGET_PERSISTENT_ALIASES = {
     "global_notification",
 }
 
-TYPE_ICONS = {
-    TYPE_INFO: "ℹ️",
-    TYPE_WARNING: "⚠️",
-    TYPE_CRITICAL: "🔥",
-    TYPE_REMINDER: "⏰",
-    TYPE_LIVE: "📡",
-}
-
-SCOPE_ICON_ALL = "🌐"
-SCOPE_ICON_GROUP = "👥"
-SCOPE_ICON_PERSONAL = "👤"
 FALLBACK_DELIVERY_REASONS = {
     "day_disabled",
     "outside_day_window",
@@ -201,11 +191,11 @@ class NotificationDispatcher:
             raise ServiceValidationError("No matching notification profiles configured")
 
         raw_title = call_data.get(ATTR_TITLE)
-        mobile_title = _format_title(
-            notification_type,
-            raw_title,
-            _recipient_scope_prefix(self.entry, profile_target_keys, notification_type),
-        )
+        if notification_type == TYPE_CRITICAL or TARGET_ALL in profile_target_keys:
+            audience, group_labels = Audience.ALL, {}
+        else:
+            audience = Audience.MULTIPLE if len(profiles) > 1 else Audience.PERSONAL
+            group_labels = _addressed_group_labels(self.entry, profile_target_keys)
         extra_data = _coerce_payload_data(call_data.get(ATTR_DATA))
         dry_run = bool(call_data.get(ATTR_DRY_RUN, False))
         continue_on_error = bool(call_data.get(ATTR_CONTINUE_ON_ERROR, True))
@@ -251,7 +241,7 @@ class NotificationDispatcher:
 
             try:
                 await self._async_send_persistent_notification(
-                    title=_format_title(notification_type, raw_title, "System"),
+                    title=compact_title(Audience.SYSTEM, note.kind, note.title),
                     message=message,
                     notification_id=notification_id,
                 )
@@ -286,12 +276,13 @@ class NotificationDispatcher:
                         route.fallback = "not_attempted"
                         blocked.append(route)
                     continue
+                detail = group_labels.get(route.profile.get(CONF_PROFILE_ID), "")
                 await self._async_send_profile(
                     result=result,
                     route=route,
                     note=note,
-                    title=mobile_title,
-                    message=message,
+                    audience=Audience.GROUP if detail else audience,
+                    detail=detail,
                     payload_data=payload_data,
                     live=live,
                     send_system_once=send_system_once,
@@ -305,9 +296,6 @@ class NotificationDispatcher:
                     note=note,
                     blocked=blocked,
                     owners=owners,
-                    raw_title=raw_title,
-                    message=message,
-                    notification_type=notification_type,
                     payload_data=payload_data,
                     live=live,
                     send_system_once=send_system_once,
@@ -516,8 +504,8 @@ class NotificationDispatcher:
         result: dict[str, list[dict[str, Any]]],
         route: Delivery,
         note: DispatchNote,
-        title: str,
-        message: str,
+        audience: Audience,
+        detail: str,
         payload_data: dict[str, Any],
         live: LiveRequest | None,
         send_system_once: Callable[[], Awaitable[bool]],
@@ -526,6 +514,8 @@ class NotificationDispatcher:
     ) -> None:
         """Send a notification to all targets of a profile."""
         profile = route.profile
+        title = compact_title(audience, note.kind, note.title)
+        message = mobile_body(note.message, detail)
         try:
             targets = self._profile_targets(profile)
         except ServiceValidationError:
@@ -582,7 +572,9 @@ class NotificationDispatcher:
                 else:
                     actionable = (
                         self.actions is not None
-                        and await self.actions.async_send_initial(route, target, title, message, payload_data)
+                        and await self.actions.async_send_initial(
+                            route, target, title, message, payload_data, detail=detail
+                        )
                     )
                     if not actionable:
                         await self._async_send_to_target(
@@ -623,9 +615,6 @@ class NotificationDispatcher:
         note: DispatchNote,
         blocked: list[Delivery],
         owners: dict[str, str | None],
-        raw_title: Any,
-        message: str,
-        notification_type: str,
         payload_data: dict[str, Any],
         live: LiveRequest | None,
         send_system_once: Callable[[], Awaitable[bool]],
@@ -671,7 +660,7 @@ class NotificationDispatcher:
             )
         try:
             for route in forward:
-                decision = self._delivery_decision(route.profile, notification_type)
+                decision = self._delivery_decision(route.profile, note.kind)
                 if not decision.should_deliver:
                     route.reason = decision.reason
                     result["skipped"].append(
@@ -682,10 +671,8 @@ class NotificationDispatcher:
                     result=result,
                     route=route,
                     note=note,
-                    title=_format_title(
-                        notification_type, raw_title, _fallback_prefix(route.origins)
-                    ),
-                    message=message,
+                    audience=Audience.FALLBACK,
+                    detail=_fallback_detail(route.origins),
                     payload_data=payload_data,
                     live=live,
                     send_system_once=send_system_once,
@@ -978,16 +965,7 @@ def _profile_name(profile: dict[str, Any]) -> str:
     )
 
 
-def _format_title(notification_type: str, title: Any, scope_prefix: str) -> str:
-    """Prefix the title with scope and script-compatible type icons."""
-    icon = TYPE_ICONS.get(notification_type, "🔔")
-    raw_title = str(title or "").strip()
-    if raw_title:
-        return f"{scope_prefix} {icon} {raw_title}"
-    return f"{scope_prefix} {icon}"
-
-
-def _fallback_prefix(names: tuple[str, ...]) -> str:
+def _fallback_detail(names: tuple[str, ...]) -> str:
     """Keep the push compact; all original names are visible to its recipient."""
     handle = "_".join(names[0].lstrip("@").split())
     more = f" +{len(names) - 1}" if len(names) > 1 else ""
@@ -1011,39 +989,18 @@ def _fallback_status(backups: list[Delivery]) -> str:
     return "not_attempted"
 
 
-def _recipient_scope_prefix(
-    entry: ConfigEntry,
-    target_keys: list[str],
-    notification_type: str,
-) -> str:
-    """Return the recipient scope shown in a mobile notification."""
-    requested_keys = {_normalize_target_key(key) for key in target_keys}
-
-    if notification_type == TYPE_CRITICAL or requested_keys & TARGET_ALL_ALIASES:
-        return f"{SCOPE_ICON_ALL} Alle"
-
-    matched_group_names = _matched_group_names(entry, requested_keys)
-    if matched_group_names:
-        if len(matched_group_names) == 1:
-            return f"{SCOPE_ICON_GROUP} @{matched_group_names[0]}"
-        return f"{SCOPE_ICON_GROUP} Gruppen"
-
-    matched_profile_names = _matched_profile_names(entry, requested_keys)
-    if len(matched_profile_names) <= 1:
-        return SCOPE_ICON_PERSONAL
-    return f"{SCOPE_ICON_GROUP} Mehrere"
-
-
-def _matched_group_names(entry: ConfigEntry, requested_keys: set[str]) -> list[str]:
-    """Return group names matched by target keys."""
-    names: list[str] = []
+def _addressed_group_labels(entry: ConfigEntry, target_keys: list[str]) -> dict[str, str]:
+    """Only disclose a selected group's name to its own members."""
+    requested_keys = set(target_keys)
+    labels: dict[str, list[str]] = {}
     for group in _ensure_mapping_list(entry.options.get(CONF_GROUPS, [])):
         if not (requested_keys & _group_target_keys(group)):
             continue
         name = str(group.get(CONF_NAME) or "Gruppe").strip() or "Gruppe"
-        if name not in names:
-            names.append(name)
-    return names
+        label = "@" + " ".join(name.lstrip("@").split())
+        for member in _ensure_list(group.get(CONF_GROUP_MEMBERS)):
+            labels.setdefault(str(member), []).append(label)
+    return {member: " · ".join(dict.fromkeys(names)) for member, names in labels.items()}
 
 
 def _is_fallback_group(group: dict[str, Any]) -> bool:
@@ -1054,24 +1011,6 @@ def _is_fallback_group(group: dict[str, Any]) -> bool:
 
     target_key = _normalize_target_key(group.get(CONF_TARGET_KEY))
     return target_key == SYSTEM_GROUP_FALLBACK_TARGET_KEY
-
-
-def _matched_profile_names(entry: ConfigEntry, requested_keys: set[str]) -> list[str]:
-    """Return profile names matched by target keys."""
-    names: list[str] = []
-
-    for profile in _ensure_mapping_list(entry.options.get(CONF_PROFILES, [])):
-        profile_name = _profile_name(profile).strip()
-        profile_keys = {
-            _normalize_target_key(profile.get(CONF_PROFILE_ID)),
-            _normalize_target_key(profile_name),
-            _normalize_target_key(profile.get(CONF_PERSON_ENTITY_ID)),
-            _profile_target_key(profile),
-        }
-        if requested_keys & profile_keys and profile_name not in names:
-            names.append(profile_name)
-
-    return names
 
 
 def _ensure_mapping_list(value: Any) -> list[dict[str, Any]]:
