@@ -6,7 +6,7 @@ const strings = {
   de: {
     hours: "Zustellzeiten", always: "Rund um die Uhr", scheduled: "Wochenplan",
     full: "24 Stunden · 7 Tage", delivery: "Zustellung", locked: "Immer aktiv", criticalType: "Kritisch",
-    home: "Nur wenn zuhause", types: "Nachrichtentypen", pending: "Ungespeicherte Änderungen",
+    heading:"Meine Erreichbarkeit", home: "Nur wenn zuhause", types: "Nachrichtentypen", pending: "Ungespeicherte Änderungen",
     info: "Info", warning: "Warnung", reminder: "Erinnerung", live: "Live-Aktivitäten",
     critical: "Kritische Meldungen werden immer zugestellt.", quiet: "Gespeicherte Ruhezeit", clearQuiet: "Diese Ruhezeit aufheben",
     save: "Speichern", saving: "Wird gespeichert …", discard: "Verwerfen", reload: "Neu laden",
@@ -20,7 +20,7 @@ const strings = {
   en: {
     hours: "Delivery hours", always: "Around the clock", scheduled: "Week plan",
     full: "24 hours · 7 days", delivery: "Delivery", locked: "Always on", criticalType: "Critical",
-    home: "Only when home", types: "Notification types", pending: "Unsaved changes",
+    heading:"My availability", home: "Only when home", types: "Notification types", pending: "Unsaved changes",
     info: "Info", warning: "Warning", reminder: "Reminder", live: "Live activities",
     critical: "Critical notifications are always delivered.", quiet: "Saved quiet hours", clearQuiet: "Remove these quiet hours",
     save: "Save", saving: "Saving …", discard: "Discard", reload: "Reload",
@@ -44,7 +44,7 @@ class DispatcherAvailability extends HTMLElement {
       <style>
         :host{display:block;color:var(--nd-text)}:host([hidden]){display:none}${controls}
         form,fieldset{margin:0;padding:0;border:0;min-width:0}.columns{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(245px,1fr);gap:32px}
-        .delivery{border-left:1px solid var(--nd-line);padding-left:28px}h2{font-size:20px;font-weight:600;margin:0}h3{font-size:14px;font-weight:600;margin:18px 0 6px}
+        .columns>section{border-top:1px solid var(--nd-line);padding-top:12px}.delivery{min-width:0}h2{font-size:20px;font-weight:600;margin:0 0 14px}h3{font-size:15px;font-weight:600;margin:0}.location{margin-top:16px;border-top:1px solid var(--nd-line)}
         .top,.row,.save-bar,.actions,.quiet{display:flex;align-items:center;gap:9px}.top{justify-content:space-between;flex-wrap:wrap;min-height:34px;margin-bottom:15px}
         .zone{color:var(--nd-muted);font-size:12px;display:inline-flex;align-items:center;gap:4px}.zone ha-icon{--mdc-icon-size:15px}
         .mode{display:inline-grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--nd-line);border-radius:7px;background:var(--nd-hover);margin-bottom:22px;max-width:100%}
@@ -67,20 +67,21 @@ class DispatcherAvailability extends HTMLElement {
         @media(max-width:380px){.mode span{padding:4px 7px;gap:4px}.save-bar{gap:8px}.mode{width:100%}.zone{font-size:11px}}
       </style>
       <form hidden>
+        <h2 data-i="heading"></h2>
         <fieldset id="editable"><div class="columns">
-          <section aria-labelledby="hours-title"><div class="top"><h2 id="hours-title" data-i="hours"></h2><span class="zone">${glyph("earth")}<span id="zone"></span></span></div>
+          <section aria-labelledby="hours-title"><div class="top"><h3 id="hours-title" data-i="hours"></h3><span class="zone">${glyph("earth")}<span id="zone"></span></span></div>
             <div class="mode" role="radiogroup" aria-labelledby="hours-title">
               <label><input type="radio" name="mode" id="scheduled"><span>${glyph("calendar-week-outline")}<b data-i="scheduled"></b></span></label>
-              <label><input type="radio" name="mode" id="always"><span>${glyph("infinity")}<b>24/7</b></span></label></div>
+              <label><input type="radio" name="mode" id="always"><span>${glyph("infinity")}<b data-i="always"></b></span></label></div>
             <dispatcher-week-picker id="schedule"></dispatcher-week-picker>
             <div class="full" id="full" hidden>${glyph("clock-check-outline")}<span data-i="full"></span></div>
             <div class="quiet" id="quiet" hidden><p id="quiet-label"></p><label><input type="checkbox" id="clear-quiet"><span data-i="clearQuiet"></span></label></div>
+            <label class="row location"><span class="marker">${glyph("home-outline")}</span><span data-i="home"></span><input class="switch" id="home" type="checkbox" role="switch"></label>
           </section>
-          <section class="delivery" aria-labelledby="delivery-title"><div class="top"><h2 id="delivery-title" data-i="delivery"></h2></div>
-            <label class="row"><span class="marker">${glyph("home-outline")}</span><span data-i="home"></span><input class="switch" id="home" type="checkbox" role="switch"></label>
-            <h3 data-i="types"></h3>
+          <section class="delivery" aria-labelledby="delivery-title"><div class="top"><h3 id="delivery-title" data-i="types"></h3></div>
             ${types.map(t => `<label class="row ${t}"><span class="marker">${glyph(typeIcons[t])}</span><span data-i="${t}"></span><input class="switch" id="${t}" type="checkbox" role="switch"></label>`).join("")}
             <div class="row critical"><span class="marker">${glyph("alert-octagon-outline")}</span><span data-i="criticalType"></span><span class="lock">${glyph("lock-outline")}<span data-i="locked"></span></span></div>
+            <small data-i="critical"></small>
           </section>
         </div></fieldset>
         <div class="save-bar"><span id="dirty"></span><div class="actions"><button type="button" class="quiet-btn" id="discard" data-i="discard"></button>

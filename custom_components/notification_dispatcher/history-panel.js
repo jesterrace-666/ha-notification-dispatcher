@@ -1,9 +1,12 @@
 import "./availability.js";
 import { controls, glyph } from "./panel-ui.js";
+import { Timeline, timelineStyle } from "./timeline.js";
 
 const words = {
   de: {
-    title: "Benachrichtigen", refresh: "Aktualisieren", filter: "Status",
+    title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
+    scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
+    confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.", handed:"Übergeben",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
     history: "Verlauf", availability: "Meine Erreichbarkeit",
@@ -33,7 +36,9 @@ const words = {
     invalid_profile: "Empfängerregeln ungültig",
   },
   en: {
-    title: "Notifications", refresh: "Refresh", filter: "Status",
+    title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
+    scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
+    confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.", handed:"Handed off",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
     history: "History", availability: "My availability",
@@ -60,13 +65,7 @@ const words = {
   },
 };
 
-const icons = { info: "information-outline", warning: "alert-outline", critical: "alert-octagon-outline", reminder: "clock-outline", live: "pulse" };
-const element = (tag, text, cls) => {
-  const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
-  if (cls) node.className = cls;
-  return node;
-};
+
 
 class NotificationDispatcherHistory extends HTMLElement {
   constructor() {
@@ -86,27 +85,25 @@ class NotificationDispatcherHistory extends HTMLElement {
         .count,.type,time,.detail{font-size:13px;color:var(--nd-muted)}.filter{position:relative;display:inline-flex;align-items:center;min-height:38px;color:var(--nd-muted)}
         .filter select{appearance:none;max-width:100%;min-height:38px;padding:5px 30px 5px 34px;color:var(--nd-text);background:var(--nd-surface);border:1px solid var(--nd-border);border-radius:6px;font-size:14px}
         .filter ha-icon{pointer-events:none;position:absolute;left:9px;--mdc-icon-size:17px}.filter ha-icon:last-child{left:auto;right:7px}
-        section>h3{font-size:13px;font-weight:600;color:var(--nd-muted);margin:24px 0 1px;padding:0 0 7px;border-bottom:1px solid var(--nd-line)}
-        article{--tone:var(--nd-accent);display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;gap:12px;padding:16px 2px;border-bottom:1px solid var(--nd-line)}
-        article.warning{--tone:var(--warning-color,#af7213)}article.critical{--tone:var(--nd-error)}article.reminder{--tone:var(--success-color,#46856b)}
-        .stamp{width:34px;height:34px;display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--tone) 13%,var(--nd-surface));color:color-mix(in srgb,var(--tone) 70%,var(--nd-text))}
-        .type{font-size:12px;font-weight:550}strong{display:block;overflow-wrap:anywhere;font-size:16px;font-weight:600}p{overflow-wrap:anywhere;white-space:pre-wrap;margin:3px 0 7px}
-        time{font-variant-numeric:tabular-nums;white-space:nowrap}.route{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:550;overflow-wrap:anywhere;margin-top:6px}
-        .route::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--nd-muted)}.route.sent::before{background:var(--success-color,#439476)}.route.failed::before{background:var(--nd-error)}.route.partial::before,.route.blocked::before{background:var(--warning-color,#be851a)}
-        .detail{padding-left:13px;overflow-wrap:anywhere}.empty{display:flex;align-items:center;gap:10px;padding:26px 0;color:var(--nd-muted);border-top:1px solid var(--nd-line)}
-        @media(max-width:600px){.inner,main{padding-inline:16px}.toolbar{padding-inline:8px;gap:7px}main{padding-top:18px}.tabs{gap:10px}.tabs button{padding-inline:2px}.feed-head{margin-bottom:10px;gap:8px}article{grid-template-columns:30px minmax(0,1fr) auto;gap:7px}.stamp{width:28px;height:28px}.feed-title{gap:5px}.count{font-size:12px}}
+        .identity{display:flex;align-items:center;color:var(--nd-muted);gap:7px;min-width:0;font-size:13px}.identity span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14ch}
+        .feed-title{display:grid;gap:2px}.feed-head{margin-bottom:12px}.inner,main{max-width:920px}.tabs{gap:22px}
+        .empty{color:var(--nd-muted);padding:20px 10px}.private{color:var(--nd-muted);display:flex;align-items:center;gap:6px;margin:12px 0;font-size:12px}.private ha-icon{--mdc-icon-size:15px}
+        #action-note{color:var(--nd-ink);font-size:14px}#action-note:empty{display:none}
+        @media(max-width:600px){.inner,main{padding-inline:14px}.toolbar{padding-inline:6px}.identity{display:none}main{padding-top:16px}.tabs{gap:12px}}
+        ${timelineStyle}
       </style>
       <header><div class="toolbar"><ha-menu-button></ha-menu-button><img class="brand" width="31" height="31" alt="" src="${new URL("./icon.png", import.meta.url).href}"><h1></h1>
-        <button class="icon-btn" id="refresh" type="button">${glyph("refresh")}</button></div></header>
+        <div class="identity">${glyph("account-circle-outline")}<span></span></div><button class="icon-btn" id="refresh" type="button">${glyph("refresh")}</button></div></header>
       <div class="band"><div class="inner tabs" role="tablist"><button type="button" id="tab-history" role="tab" aria-controls="history">${glyph("history")}<span></span></button>
         <button type="button" id="tab-availability" role="tab" aria-controls="availability">${glyph("calendar-clock-outline")}<span></span></button></div></div>
       <main>
         <div id="history" role="tabpanel" aria-labelledby="tab-history"><div class="feed-head"><div class="feed-title"><h2></h2><span class="count"></span></div>
-          <label class="filter">${glyph("filter-variant")}<select></select>${glyph("chevron-down")}</label></div><section aria-live="polite"></section></div>
+          <label class="filter">${glyph("filter-variant")}<select></select>${glyph("chevron-down")}</label></div><div class="ledger" role="region"></div><p class="private">${glyph("lock-outline")}<span></span></p><p id="action-note" role="status"></p></div>
         <notification-dispatcher-availability id="availability" role="tabpanel" aria-labelledby="tab-availability" hidden></notification-dispatcher-availability>
       </main>`;
     this.$ = (selector) => this.shadowRoot.querySelector(selector);
     this.view = "history";
+    this.timeline = new Timeline(this.$(".ledger"), key => this.runAction(key));
     this.$("#refresh").onclick = () => this.load();
     for (const tab of ["history", "availability"]) {
       this.$("#tab-" + tab).onclick = () => this.selectView(tab);
@@ -118,7 +115,7 @@ class NotificationDispatcherHistory extends HTMLElement {
         this.$("#tab-" + next).focus();
       };
     }
-    this.$("select").onchange = () => this.render();
+    this.$("select").onchange = () => {this.timeline.reset();this.render();};
     this.onVisible = () => { if (!document.hidden) this.load(); };
     this.epoch = 0;
     this.rows = [];
@@ -138,6 +135,9 @@ class NotificationDispatcherHistory extends HTMLElement {
   }
   reset() {
     ++this.epoch;
+    this.timeline.reset();
+    this.$("#action-note").textContent="";
+    this.$("select").value="all";
     this.rows = [];
     this.phase = "loading";
     this.busy = false;
@@ -186,13 +186,26 @@ class NotificationDispatcherHistory extends HTMLElement {
       }
     }
   }
+  async runAction(key) {
+    const epoch=this.epoch, w=this._hass.language?.startsWith("de")?words.de:words.en;
+    try {
+      await this._hass.callWS({type:"notification_dispatcher/history/action",key});
+      if(epoch===this.epoch)this.$("#action-note").textContent=w.requested;
+    } catch {
+      if(epoch===this.epoch)this.$("#action-note").textContent=w.unavailable;
+    } finally {
+      if(epoch===this.epoch){this.timeline.signature=null;await this.load();}
+    }
+  }
   render() {
     const locale = this._hass?.language || "de";
     const w = locale.startsWith("de") ? words.de : words.en;
     const zone = this._hass?.config?.time_zone;
-    const day = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: zone });
-    const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: zone });
     this.$("h1").textContent = w.title;
+    this.$(".identity span").textContent=this._hass?.user?.name||"";
+    this.$(".identity").hidden=!this._hass?.user?.name;
+    this.$(".private span").textContent=w.only;
+    this.$(".ledger").setAttribute("aria-label",w.personal);
     const refresh = this.$("#refresh");
     refresh.title = w.refresh;
     refresh.setAttribute("aria-label", w.refresh);
@@ -206,59 +219,18 @@ class NotificationDispatcherHistory extends HTMLElement {
     }
     this.$("#history").hidden = this.view !== "history";
     this.$("#availability").active = this.view === "availability";
-    this.$(".feed-title h2").textContent = w.history;
-    this.$(".count").textContent = this.phase === "ready" ? this.rows.length + " " + w[this.rows.length === 1 ? "one" : "many"] : "";
+    this.$(".feed-title h2").textContent = w.personal;
     const select = this.$("select");
     select.setAttribute("aria-label", w.filter);
     const filter = select.value || "all";
     if (this.filterLanguage !== locale) {
-      select.replaceChildren(...["all", "problems", "forwarded"].map(key => new Option(w[key], key)));
+      select.replaceChildren(...["all", "sent", "problems", "forwarded"].map(key => new Option(key==="sent"?w.handed:w[key], key)));
       select.value = filter;
       this.filterLanguage = locale;
     }
-    const list = this.$("section");
-    list.replaceChildren();
-    let currentDay;
-    for (const row of this.rows) {
-      const routes = row.routes.filter(r => filter === "all" ||
-        (filter === "problems" ? r.status !== "sent" || ["blocked", "failed", "interrupted"].includes(r.repeat) : r.fallback || r.for.length));
-      if (!routes.length) continue;
-      const date = new Date(row.timestamp);
-      const group = day.format(date);
-      if (currentDay !== group) list.append(element("h3", group));
-      currentDay = group;
-      const article = element("article", null, row.type);
-      const icon = element("ha-icon");
-      icon.setAttribute("icon", "mdi:" + (icons[row.type] || icons.info));
-      icon.setAttribute("aria-hidden", "true");
-      const body = element("div");
-      body.append(element("span", w[row.type], "type"), element("strong", row.title || w.untitled), element("p", row.message));
-      for (const route of routes) {
-        const prefix = route.for.length ? "FB: " + route.for.map(name => "@" + name.replace(/\s+/g, "_")).join(" ") + " · " : "";
-        body.append(element("div", prefix + w[route.status], "route " + route.status));
-        const reason = route.reason && route.reason !== "not_attempted" ? w[route.reason] : "";
-        const fb = route.fallback ? w["fb_" + route.fallback] : !route.for.length && route.status !== "sent" ? w.fb_none : "";
-        if (reason) body.append(element("div", reason, "detail"));
-        if (fb) body.append(element("div", fb, "detail"));
-        if (route.read) body.append(element("div", w.read, "detail"));
-        if (route.due) body.append(element("div", w.due + " " + clock.format(new Date(route.due)), "detail"));
-        if (route.repeat) {
-          const parts = [w["repeat_" + route.repeat], w[route.repeat_reason]].filter(Boolean);
-          body.append(element("div", parts.join(" · "), "detail"));
-        }
-      }
-      const time = element("time", clock.format(date));
-      time.dateTime = row.timestamp;
-      const stamp = element("div", null, "stamp");
-      stamp.append(icon);
-      article.append(stamp, body, time);
-      list.append(article);
-    }
-    if (!list.childElementCount) {
-      const state = this.phase === "ready" ? (this.rows.length ? "noMatch" : "empty") : this.phase;
-      const empty = element("div", null, "empty");
-      empty.innerHTML = glyph("email-outline"); empty.append(element("span", w[state])); list.append(empty);
-    }
+    this.timeline.render(this.rows,this.phase,filter,locale,zone,w);
+    const count=this.$(".ledger").querySelectorAll("article").length;
+    this.$(".count").textContent=this.phase==="ready"?count+" "+w[count===1?"one":"many"]:"";
   }
 }
 if (!customElements.get("notification-dispatcher-history")) {

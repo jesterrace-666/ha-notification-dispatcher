@@ -36,6 +36,11 @@ async def async_setup_panel_api(hass: HomeAssistant) -> None:
                 False,
             ),
             StaticPathConfig(
+                "/notification_dispatcher_static/timeline.js",
+                str(Path(__file__).with_name("timeline.js")),
+                False,
+            ),
+            StaticPathConfig(
                 "/notification_dispatcher_static/week-picker.js",
                 str(Path(__file__).with_name("week-picker.js")),
                 False,
@@ -48,6 +53,7 @@ async def async_setup_panel_api(hass: HomeAssistant) -> None:
         ]
     )
     websocket_api.async_register_command(hass, websocket_history)
+    websocket_api.async_register_command(hass, websocket_history_action)
     websocket_api.async_register_command(hass, websocket_preferences)
     websocket_api.async_register_command(hass, websocket_update_preferences)
 
@@ -58,11 +64,27 @@ async def async_show_panel(hass: HomeAssistant) -> None:
             hass,
             PANEL_PATH,
             PANEL_NAME,
-            sidebar_title="Benachrichtigen",
+            sidebar_title="Dispatcher",
             sidebar_icon="mdi:email-fast-outline",
             module_url=ASSET_URL,
             require_admin=False,
         )
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/history/action",
+    vol.Required("key"): vol.All(str, vol.Match(r"^[0-9a-f]{32}$")),
+})
+@websocket_api.async_response
+async def websocket_history_action(hass, connection, msg):
+    """Only look up server-issued choices belonging to the authenticated user."""
+    for dispatcher in tuple(hass.data.get(DOMAIN, {}).values()):
+        if dispatcher.actions and await dispatcher.actions.async_panel_action(
+            connection.context(msg), msg["key"]
+        ):
+            connection.send_result(msg["id"])
+            return
+    connection.send_error(msg["id"], "action_unavailable", "Action is no longer available")
 
 
 @callback

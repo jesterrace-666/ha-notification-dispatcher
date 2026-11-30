@@ -11,7 +11,7 @@ async function openPanel(t, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, locale: "de-DE" });
   const names = ("plus close trash-can-outline pencil-outline earth calendar-week-outline infinity clock-check-outline " +
     "home-outline information-outline alert-outline clock-outline alert-octagon-outline lock-outline check refresh " +
-    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse").split(" ");
+    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse account-circle-outline").split(" ");
   const paths = Object.fromEntries(names.map(name => {
     const value = mdi["mdi" + name.split("-").map(s => s[0].toUpperCase() + s.slice(1)).join("")];
     assert.ok(value, "Unknown Material Design icon " + name);
@@ -35,7 +35,7 @@ async function openPanel(t, width, height) {
   }, paths);
   await page.route("http://dispatcher.test/**", route => {
     const name = new URL(route.request().url()).pathname.split("/").pop();
-    if (["history-panel.js", "availability.js", "week-picker.js", "panel-ui.js"].includes(name)) {
+    if (["history-panel.js", "timeline.js", "availability.js", "week-picker.js", "panel-ui.js"].includes(name)) {
       return route.fulfill({ path: path.join(assets, name), contentType: "text/javascript" });
     }
     if (name === "icon.png") return route.fulfill({path:path.join(assets,"brand",name),contentType:"image/png"});
@@ -91,17 +91,22 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       window.panel = panel;
       panel.hass = session("linda", async () => items);
     });
+    await page.locator(".moment").first().click();
     await page.getByText("An Fallback übergeben", { exact: false }).waitFor();
-    await page.getByRole("heading", {name:"Benachrichtigen"}).waitFor();
+    await page.getByRole("heading", {name:"Dispatcher",exact:true}).waitFor();
     assert.ok(await page.locator("img.brand").evaluate(img => img.complete && img.naturalWidth > 0));
     assert.equal(await page.locator("article").count(), 4);
+    await page.locator(".moment").nth(1).click();
     await page.getByText("Gelesen", { exact: true }).waitFor();
+    await page.locator(".moment").nth(2).click();
     await page.getByText("Erneut erinnern um 20:12", { exact: true }).waitFor();
-    await page.getByText("FB: @Mara · Übergeben", { exact: true }).waitFor();
+    assert.ok(await page.locator(".outcome").filter({hasText:"FB: @Mara · Übergeben"}).isVisible());
     const filter = page.getByRole("combobox", { name: "Status" });
     await filter.selectOption("problems");
     assert.equal(await page.locator("article").count(), 2);
+    await page.locator(".moment").last().click();
     await page.getByText("Erinnerung nicht zugestellt · Nicht stören: Ruhezeit aktiv", { exact: true }).waitFor();
+    await page.locator(".moment").first().click();
     await page.getByText("keine Anwesenheit erkannt", { exact: false }).waitFor();
     await filter.selectOption("forwarded");
     assert.equal(await page.locator("article").count(), 2);
@@ -134,6 +139,39 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await page.evaluate(() => { panel.hass = session("mara", () => Promise.reject(Error("offline"))); });
     await page.getByText("Verlauf konnte nicht geladen werden.", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
+  });
+
+  test(layout + ": scrollable timeline, keyboard and confirmed message actions", async t => {
+    const page = await openPanel(t, width, height);
+    await page.evaluate(() => {
+      const p=document.createElement("notification-dispatcher-history");document.body.append(p);
+      const action={id:"opaque-key",title:"Garagentor schließen"};
+      window.issued=[];
+      const rows=Array.from({length:36},(_,i)=>({id:"row-"+i,timestamp:new Date(Date.UTC(2026,10,30,10-i)).toISOString(),
+        type:"warning",title:"Garage "+i,message:"Tor noch offen",routes:[{for:[],status:"sent",actions:i===0?[action]:[]}]}));
+      p.hass={user:{id:"u",name:"Johannes"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>{
+        if(m.type==="notification_dispatcher/history")return structuredClone(rows);
+        window.issued.push(m);rows[0].routes[0].actions=[];rows[0].routes[0].action_requested=action.title;
+      }};
+    });
+    const pins=page.locator(".moment");
+    await pins.first().focus();
+    await pins.first().press("End");
+    assert.equal(await pins.last().getAttribute("aria-current"),"true");
+    const pos=await page.locator(".ledger").evaluate(l=>l.scrollTop);
+    assert.ok(pos>0);
+    await pins.last().press("ArrowUp");
+    assert.equal(await pins.nth(34).getAttribute("aria-current"),"true");
+    await pins.nth(34).press("Home");
+    const action=page.getByRole("button",{name:"Garagentor schließen",exact:true});
+    await action.click();
+    await page.getByRole("button",{name:"Abbrechen",exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>issued),[]);
+    await action.click();
+    await page.getByRole("button",{name:"Ausführen",exact:true}).click();
+    await page.getByText("Aktion angefordert: Garagentor schließen",{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>issued),[{type:"notification_dispatcher/history/action",key:"opaque-key"}]);
+    assert.equal(await action.count(),0);
   });
 
   test(layout + ": personal availability, saving, conflicts and account isolation", async t => {

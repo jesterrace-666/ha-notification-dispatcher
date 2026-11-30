@@ -320,7 +320,7 @@ class PreferenceTests(DispatcherFixture, IsolatedAsyncioTestCase):
 
     async def test_sidebar_is_renamed_without_breaking_bookmarks_or_admin_scope(self):
         panel = self.hass.data[frontend.DATA_PANELS]["notification-verlauf"]
-        self.assertEqual(panel.sidebar_title, "Benachrichtigen")
+        self.assertEqual(panel.sidebar_title, "Dispatcher")
         self.assertFalse(panel.require_admin)
 
     async def test_daily_plan_drives_direct_fallback_and_personal_repeats(self):

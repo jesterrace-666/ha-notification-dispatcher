@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from secrets import token_hex
 from typing import TYPE_CHECKING
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.start import async_at_started
@@ -27,6 +27,23 @@ _LOGGER = logging.getLogger(__name__)
 EVENT_ACTION = "mobile_app_notification_action"
 PREFIX = "ND1:"
 DELAYS = ("5", "30", "60")
+
+
+def _panel_choices(data: dict, device: Endpoint) -> dict:
+    """Mirror only plain event buttons the Companion device can actually show."""
+    actions = data.get("actions")
+    if not isinstance(actions, list) or device.os not in {"android", "ios", "ipados", "iphone os"}:
+        return {}
+    choices = {}
+    for item in actions[:3 if device.os == "android" else 4]:
+        if not isinstance(item, dict) or item.keys() - {"action", "title", "icon", "destructive", "action_data"}:
+            continue
+        code, title = item.get("action"), item.get("title")
+        if not isinstance(code, str) or not code.strip() or code.startswith(PREFIX) or code.upper() in {"URI", "REPLY"}:
+            continue
+        if isinstance(title, str) and title.strip() and isinstance(item.get("action_data", {}), dict):
+            choices[token_hex(16)] = item
+    return choices
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +156,8 @@ class PushActions:
             pass  # Let an in-flight handoff finish before closing its private store.
 
     async def async_send_initial(
-        self, route: Delivery, target: str, title: str, message: str, data: dict, *, detail: str
+        self, route: Delivery, target: str, title: str, message: str, data: dict, *, detail: str,
+        allow_panel_actions: bool = False,
     ) -> bool:
         """Return False to use the unchanged non-actionable notify path."""
         if (
@@ -153,8 +171,12 @@ class PushActions:
         if device is None or device.owner != route.owner:
             return False
         prepared = _buttons(device, self.hass.config.language, data)
+        choices = _panel_choices(data, device) if allow_panel_actions else {}
         if prepared is None:
-            return False
+            if not choices:
+                return False
+            # A full set of caller buttons leaves no room for Dispatcher buttons.
+            prepared = data, {"token": token_hex(16), "verbs": [], "registration": device.entry_id}
         payload, ticket = prepared
         await self._send(device, title, message, payload)
         if route.push is None:
@@ -167,7 +189,50 @@ class PushActions:
                 "devices": {},
             }
         route.push["devices"][target] = ticket
+        if choices:
+            grant = route.push.setdefault("panel", {
+                "choices": {}, "expires": (dt_util.utcnow() + timedelta(hours=1)).timestamp(),
+            })
+            for key, item in choices.items():
+                choice = next((v for v in grant["choices"].values() if v["item"] == item), None)
+                if choice is None:
+                    choice = grant["choices"][key] = {"item": item, "targets": []}
+                if target not in choice["targets"]:
+                    choice["targets"].append(target)
         return True
+
+    async def async_panel_action(self, context: Context, key: str) -> bool:
+        """Claim a previously delivered action; never accept an event from the browser."""
+        owner = context.user_id
+        if not owner:
+            return False
+        async with self._lock:
+            for _, row, push in self.history.receipts(owner):
+                grant = push.get("panel", {})
+                choice = grant.get("choices", {}).get(key)
+                if not choice:
+                    continue
+                item = choice["item"]
+                if self._closed or grant.get("used") or push.get("read") or dt_util.utcnow().timestamp() >= grant["expires"]:
+                    return False
+                if not any(
+                    (device := endpoint(self.hass, target)) and device.owner == owner
+                    and device.entry_id == ticket["registration"]
+                    and not self.dispatcher.personal_push_denial(push, owner, row["type"], target)
+                    for target, ticket in push["devices"].items() if target in choice["targets"]
+                ):
+                    return False
+                grant["used"] = item["title"]
+                self.history.changed()
+                await self.history.async_flush()
+                if self._closed:
+                    return False
+                event_data = {"action": item["action"]}
+                if "action_data" in item:
+                    event_data["action_data"] = item["action_data"]
+                self.hass.bus.async_fire(EVENT_ACTION, event_data, context=context)
+                return True
+        return False
 
     async def _send(
         self, device: Endpoint, title: str, message: str, data: dict

@@ -208,6 +208,7 @@ class NotificationDispatcher:
         }
         note = DispatchNote(
             dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message,
+            allow_panel_actions=call_data.get("_allow_panel_actions", False),
             **({"id": live.row_id} if live else {}),
         )
         # Bind owners before any service awaits; later person/account edits cannot
@@ -263,6 +264,8 @@ class NotificationDispatcher:
                 _default_payload_data(notification_type), extra_data
             )
             for route in direct:
+                route.groups = group_labels.get(route.profile.get(CONF_PROFILE_ID), "")
+                route.scope = (Audience.GROUP if route.groups else audience).name.lower()
                 decision = self._delivery_decision(route.profile, notification_type)
                 if not decision.should_deliver:
                     route.reason = decision.reason
@@ -276,13 +279,12 @@ class NotificationDispatcher:
                         route.fallback = "not_attempted"
                         blocked.append(route)
                     continue
-                detail = group_labels.get(route.profile.get(CONF_PROFILE_ID), "")
                 await self._async_send_profile(
                     result=result,
                     route=route,
                     note=note,
-                    audience=Audience.GROUP if detail else audience,
-                    detail=detail,
+                    audience=Audience.GROUP if route.groups else audience,
+                    detail=route.groups,
                     payload_data=payload_data,
                     live=live,
                     send_system_once=send_system_once,
@@ -573,7 +575,8 @@ class NotificationDispatcher:
                     actionable = (
                         self.actions is not None
                         and await self.actions.async_send_initial(
-                            route, target, title, message, payload_data, detail=detail
+                            route, target, title, message, payload_data, detail=detail,
+                            allow_panel_actions=note.allow_panel_actions,
                         )
                     )
                     if not actionable:

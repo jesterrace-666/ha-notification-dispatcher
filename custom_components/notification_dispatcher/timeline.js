@@ -1,0 +1,167 @@
+// One scrolling surface keeps timestamps and messages aligned as details open.
+import { glyph } from "./panel-ui.js";
+
+const icons = {info:"information-outline", warning:"alert-outline", critical:"alert-octagon-outline", reminder:"clock-outline", live:"pulse"};
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+const button = (cls, text) => {
+  const n = el("button", cls, text);
+  n.type = "button";
+  return n;
+};
+
+export const timelineStyle = `
+  .ledger{--axis:65px;position:relative;max-height:clamp(300px,62dvh,780px);overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;border-block:1px solid var(--nd-line);background:var(--nd-surface)}
+  .ledger h3{position:sticky;z-index:1;top:0;display:flex;align-items:center;margin:0;padding:0 10px;height:34px;background:var(--nd-bg);border-bottom:1px solid var(--nd-line);font-size:13px;font-weight:600}
+  .entry{display:grid;grid-template-columns:calc(var(--axis) + 22px) minmax(0,1fr);position:relative}
+  .entry::before{content:"";position:absolute;inset-block:0;left:var(--axis);width:2px;background:var(--nd-border);pointer-events:none}
+  .moment{position:relative;align-self:start;min-height:50px;width:100%;padding:0 0 0 5px;text-align:left;color:var(--nd-muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .moment::after{content:"";position:absolute;left:calc(var(--axis) - 4px);top:20px;width:10px;height:10px;border-radius:50%;border:2px solid var(--nd-border);background:var(--nd-surface)}
+  .moment[aria-current=true]{font-weight:650;color:var(--nd-ink)}.moment[aria-current=true]::after{background:var(--nd-ink);border-color:var(--nd-ink);box-shadow:0 0 0 3px var(--nd-tint)}
+  .entry-body{min-width:0;padding:0 8px 10px 0;border-bottom:1px solid var(--nd-line)}.ledger section article:last-child .entry-body{border:0}
+  .summary{width:100%;display:grid;grid-template-columns:23px minmax(0,1fr) 18px;gap:8px;align-items:start;text-align:start;padding:14px 2px 3px}
+  .summary:hover{background:var(--nd-hover)}.summary>ha-icon{color:var(--nd-muted)}.summary[aria-expanded=true]>ha-icon:last-child{transform:rotate(180deg)}
+  .entry strong,.entry .message{display:block;overflow-wrap:anywhere}.entry strong{font-size:15px;font-weight:600}.entry .message{white-space:pre-wrap;margin:2px 0 4px}
+  .metadata,.choices,.confirmation{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.metadata,.entry-details,.requested{color:var(--nd-muted);font-size:13px;overflow-wrap:anywhere}
+  .outcome::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nd-muted);margin-right:5px}
+  .outcome.sent::before{background:var(--success-color,#438161)}.outcome.failed::before{background:var(--nd-error)}.outcome.blocked::before,.outcome.partial::before{background:var(--warning-color,#a77714)}
+  .entry-details{border-inline-start:2px solid var(--nd-line);padding:2px 9px;margin:6px 0 4px 33px}.entry-details div+div{margin-top:3px}
+  .choices,.confirmation,.requested{margin:8px 0 2px 33px}.choices:empty{display:none}.choices button{border:1px solid var(--nd-ink);border-radius:18px;color:var(--nd-ink);min-height:36px;padding:4px 12px;overflow-wrap:anywhere;max-width:100%}
+  .confirmation{padding:9px;background:var(--nd-bg);border-left:2px solid var(--nd-ink)}.confirmation span{width:100%;overflow-wrap:anywhere}
+  .moment:focus-visible,.summary:focus-visible{outline-offset:-2px}
+  @media(max-width:600px){.ledger{--axis:55px}.summary{grid-template-columns:minmax(0,1fr) 16px}.summary>ha-icon:first-child{display:none}.entry-details,.choices,.confirmation,.requested{margin-left:2px}.metadata{gap:3px 8px}.moment{padding-left:2px}.entry-body{padding-right:4px}}
+  @media(pointer:coarse){.choices button{min-height:44px}}
+`;
+
+export class Timeline {
+  constructor(list, run) {
+    this.list=list;
+    this.run=run;
+    this.reset();
+    list.addEventListener("scroll", () => this.track(), {passive:true});
+    list.addEventListener("keydown", event => {
+      const current=event.target.closest(".moment");
+      if (!current) return;
+      const pins=this.pins(), i=pins.indexOf(current);
+      const next={ArrowUp:i-1, ArrowDown:i+1, Home:0, End:pins.length-1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      this.visit(pins[Math.max(0,Math.min(pins.length-1,next))].dataset.key);
+    });
+  }
+  reset() {
+    this.active=this.open=this.confirm=null;
+    this.lock=null;
+    this.signature=null;
+    this.list.scrollTop=0;
+  }
+  pins(){return Array.from(this.list.querySelectorAll(".moment"));}
+  mark(key) {
+    this.active=key;
+    for (const p of this.pins()) {
+      if (p.dataset.key===key) p.setAttribute("aria-current","true");
+      else p.removeAttribute("aria-current");
+    }
+  }
+  track() {
+    const l=this.list,pins=this.pins();
+    if (!pins.length||!l.clientHeight||(this.lock!==null&&Math.abs(l.scrollTop-this.lock)<2)) return;
+    this.lock=null;
+    const y=l.getBoundingClientRect().top+35;
+    const p=l.scrollTop>0&&l.scrollTop+l.clientHeight>=l.scrollHeight-2 ? pins.at(-1) :
+      pins.reduce((a,b)=>Math.abs(a.getBoundingClientRect().top-y)<=Math.abs(b.getBoundingClientRect().top-y)?a:b);
+    this.mark(p.dataset.key);
+  }
+  expand(key) {
+    this.open=key;
+    for(const entry of this.list.querySelectorAll("article")){
+      const open=entry.dataset.key===key;
+      entry.querySelector(".summary").setAttribute("aria-expanded",String(open));
+      entry.querySelector(".entry-details").hidden=!open;
+    }
+  }
+  visit(key) {
+    this.expand(key);
+    this.mark(key);
+    const pin=this.pins().find(p=>p.dataset.key===key);
+    this.list.scrollTop+=pin.getBoundingClientRect().top-this.list.getBoundingClientRect().top-35;
+    this.lock=this.list.scrollTop;
+    pin.focus({preventScroll:true});
+  }
+  render(rows,phase,filter,locale,zone,w) {
+    const sig=JSON.stringify([rows,phase,filter,locale,zone,this.confirm]);
+    if(sig===this.signature)return;
+    this.signature=sig;
+    const l=this.list, top=l.scrollTop, old=this.pins().find(p=>p.dataset.key===this.active);
+    const offset=old?.getBoundingClientRect().top-l.getBoundingClientRect().top;
+    const focus=l.getRootNode().activeElement;
+    const focused=focus?.closest("article")?.dataset.key, role=focus?.className;
+    const frag=document.createDocumentFragment(),day=new Intl.DateTimeFormat(locale,{dateStyle:"full",timeZone:zone}), clock=new Intl.DateTimeFormat(locale,{timeStyle:"short",timeZone:zone});
+    let group, last;
+    for(const [index,row] of rows.entries()){
+      const routes=row.routes.filter(r=>filter==="all"||(filter==="sent"?r.status==="sent":filter==="problems"?r.status!=="sent"||["blocked","failed","interrupted"].includes(r.repeat):r.fallback||r.for.length));
+      if(!routes.length)continue;
+      const date=new Date(row.timestamp), label=day.format(date), key=row.id||row.timestamp+":"+index;
+      if(last!==label){group=el("section");group.append(el("h3",null,label));frag.append(group);last=label;}
+      const entry=el("article","entry");entry.dataset.key=key;
+      const title=row.title||w.untitled,pin=button("moment");
+      const time=el("time",null,clock.format(date));time.dateTime=row.timestamp;pin.append(time);
+      pin.dataset.key=key;pin.setAttribute("aria-label",label+", "+time.textContent+": "+title);pin.onclick=()=>this.visit(key);
+      const body=el("div","entry-body"),summary=button("summary"),copy=el("span"),meta=el("span","metadata");
+      summary.innerHTML=glyph(icons[row.type]||icons.info);
+      const details=el("div","entry-details");details.id="nd-route-"+index;
+      pin.setAttribute("aria-controls",details.id);summary.setAttribute("aria-controls",details.id);
+      summary.onclick=()=>{this.expand(this.open===key?null:key);this.mark(key);};
+      copy.append(el("strong",null,title),el("span","message",row.message),meta);
+      summary.append(copy);summary.insertAdjacentHTML("beforeend",glyph("chevron-down"));
+      meta.append(el("span",null,w[row.type]||row.type));
+      body.append(summary,details);
+      for(const r of routes){
+        const scope=r.groups||w.scopes[r.scope];
+        if(scope)meta.append(el("span",null,scope));
+        const prefix=r.for.length?"FB: "+r.for.map(n=>"@"+n.replace(/\s+/g,"_")).join(" ")+" · ":"";
+        const status=prefix+(w[r.status]||r.status);
+        meta.append(el("span","outcome "+r.status,status));
+        if(["sent","partial","already_sent"].includes(r.fallback))meta.append(el("span",null,w.forwarded+" ↗"));
+        const lines=[status,r.reason && r.reason!=="not_attempted" && w[r.reason],r.fallback?w["fb_"+r.fallback]:!r.for.length&&r.status!=="sent"&&w.fb_none,
+          r.read&&w.read,r.due&&w.due+" "+clock.format(new Date(r.due)),r.repeat&&[w["repeat_"+r.repeat],w[r.repeat_reason]].filter(Boolean).join(" · ")];
+        for(const str of lines.filter(Boolean))details.append(el("div",null,str));
+        if(r.action_requested)body.append(el("div","requested",w.requested+": "+r.action_requested));
+        if(r.actions?.length)this.buttons(body,r.actions,w);
+      }
+      entry.append(pin,body);group.append(entry);
+    }
+    if(!frag.childElementCount)frag.append(el("div","empty",w[phase==="ready"?(rows.length?"noMatch":"empty"):phase]));
+    l.replaceChildren(frag);
+    const pins=this.pins(), anchor=pins.find(p=>p.dataset.key===this.active);
+    this.expand(this.open);
+    this.mark((anchor||pins[0])?.dataset.key);
+    if(anchor&&old&&top>0)l.scrollTop+=anchor.getBoundingClientRect().top-l.getBoundingClientRect().top-offset;
+    this.lock=l.scrollTop;
+    if(focused&&["summary","moment"].includes(role))pins.find(p=>p.dataset.key===focused)?.closest("article").querySelector("."+role)?.focus({preventScroll:true});
+  }
+  buttons(body,actions,w) {
+    const wrap=el("div","choices");
+    const draw=()=>{
+      wrap.replaceChildren();
+      for(const a of actions){
+        const b=button("choice",a.title);wrap.append(b);
+        b.onclick=()=>{
+          this.list.querySelector(".confirmation .cancel")?.click();
+          this.confirm=a.id;
+          const box=el("div","confirmation"),cancel=button("quiet-btn cancel",w.cancel),yes=button("solid-btn",w.execute);
+          box.append(el("span",null,w.confirm+" "+a.title+"?"),cancel,yes);wrap.replaceChildren(box);
+          cancel.onclick=()=>{this.confirm=null;draw();wrap.querySelector("button")?.focus({preventScroll:true});};
+          yes.onclick=()=>{yes.disabled=cancel.disabled=true;this.confirm=null;this.run(a.id);};
+          cancel.focus({preventScroll:true});
+        };
+        if(this.confirm===a.id)queueMicrotask(()=>{if(b.isConnected&&this.confirm===a.id)b.click();});
+      }
+    };
+    body.append(wrap);draw();
+  }
+}

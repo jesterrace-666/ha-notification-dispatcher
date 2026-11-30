@@ -124,6 +124,7 @@ class HistoryTests(DispatcherFixture, IsolatedAsyncioTestCase):
                     "reason": "person_not_home",
                     "fallback": "sent",
                     "for": [],
+                    "scope": "personal",
                 }
             ],
         )
@@ -208,6 +209,7 @@ class HistoryTests(DispatcherFixture, IsolatedAsyncioTestCase):
             )
             self.assertEqual(self.pushes[user][-1]["message"], body)
             self.assertEqual(self.rows(user)[0]["message"], "Text")
+            self.assertEqual(self.rows(user)[0]["routes"][0].get("groups", ""), body.removeprefix("Text").strip())
         await self.send(["alle", "admins"], title="")
         for user in self.pushes:
             self.assertEqual(self.pushes[user][-1]["title"], "🌐 ℹ️")

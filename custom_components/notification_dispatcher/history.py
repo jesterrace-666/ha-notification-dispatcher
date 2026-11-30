@@ -11,6 +11,7 @@ from uuid import uuid4
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, TYPE_LIVE
 
@@ -40,6 +41,8 @@ class Delivery:
     reason: str = "not_attempted"
     fallback: str | None = None
     push: dict[str, Any] | None = None
+    scope: str | None = None
+    groups: str = ""
 
     def private_result(self) -> dict[str, Any]:
         if self.accepted:
@@ -55,6 +58,8 @@ class Delivery:
             "reason": self.reason if status != "sent" else None,
             "fallback": self.fallback,
             "for": list(self.origins),
+            **({"scope": self.scope} if self.scope else {}),
+            **({"groups": self.groups} if self.groups else {}),
             **({"_push": self.push} if self.push is not None else {}),
         }
 
@@ -66,6 +71,7 @@ class DispatchNote:
     title: str
     message: str
     id: str = field(default_factory=lambda: uuid4().hex)
+    allow_panel_actions: bool = False
 
 
 class NotificationHistory:
@@ -88,6 +94,7 @@ class NotificationHistory:
             routes = []
             for route in row["routes"]:
                 public = {k: route[k] for k in ("status", "reason", "fallback", "for")}
+                public.update({k: route[k] for k in ("scope", "groups") if k in route})
                 if push := route.get("_push"):
                     public.update(
                         {
@@ -98,10 +105,18 @@ class NotificationHistory:
                     )
                     if pending := push.get("pending"):
                         public["due"] = pending["at"]
+                    if grant := push.get("panel"):
+                        if grant.get("used"):
+                            public["action_requested"] = grant["used"]
+                        elif not push.get("read") and dt_util.utcnow().timestamp() < grant["expires"]:
+                            public["actions"] = [
+                                {"id": key, "title": choice["item"]["title"]}
+                                for key, choice in grant["choices"].items()
+                            ]
                 routes.append(public)
             result.append(
                 {k: row[k] for k in ("timestamp", "type", "title", "message")}
-                | {"routes": routes}
+                | {"id": row.get("_id"), "routes": routes}
             )
         return result
 
