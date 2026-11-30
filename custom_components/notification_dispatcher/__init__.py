@@ -89,7 +89,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def async_handle_send(call: ServiceCall) -> dict[str, Any]:
         """Handle the send action."""
         dispatcher = _get_dispatcher(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
-        result = await dispatcher.async_send(_normalize_call_data(call.data))
+        data = _normalize_call_data(call.data)
+        data.pop("_allow_panel_actions", None)  # Internal grant, never a service field.
+        if isinstance(data.get(ATTR_DATA), dict) and data[ATTR_DATA].get("actions"):
+            sender = call.context.user_id
+            user = await hass.auth.async_get_user(sender) if sender else None
+            data["_allow_panel_actions"] = sender is None or bool(user and user.is_admin)
+        result = await dispatcher.async_send(data)
         if result["failed"]:
             _LOGGER.warning("Notification Dispatcher had failed targets: %s", result)
         return result

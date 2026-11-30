@@ -11,6 +11,7 @@ from uuid import uuid4
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, TYPE_LIVE
 
@@ -66,6 +67,7 @@ class DispatchNote:
     title: str
     message: str
     id: str = field(default_factory=lambda: uuid4().hex)
+    allow_panel_actions: bool = False
 
 
 class NotificationHistory:
@@ -98,10 +100,18 @@ class NotificationHistory:
                     )
                     if pending := push.get("pending"):
                         public["due"] = pending["at"]
+                    if grant := push.get("panel"):
+                        if grant.get("used"):
+                            public["action_requested"] = grant["used"]
+                        elif not push.get("read") and dt_util.utcnow().timestamp() < grant["expires"]:
+                            public["actions"] = [
+                                {"id": key, "title": item["title"]}
+                                for key, item in grant["choices"].items()
+                            ]
                 routes.append(public)
             result.append(
                 {k: row[k] for k in ("timestamp", "type", "title", "message")}
-                | {"routes": routes}
+                | {"id": row.get("_id"), "routes": routes}
             )
         return result
 

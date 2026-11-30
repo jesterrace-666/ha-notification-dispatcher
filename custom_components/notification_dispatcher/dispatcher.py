@@ -208,6 +208,7 @@ class NotificationDispatcher:
         }
         note = DispatchNote(
             dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message,
+            allow_panel_actions=call_data.get("_allow_panel_actions", False),
             **({"id": live.row_id} if live else {}),
         )
         # Bind owners before any service awaits; later person/account edits cannot
@@ -573,7 +574,8 @@ class NotificationDispatcher:
                     actionable = (
                         self.actions is not None
                         and await self.actions.async_send_initial(
-                            route, target, title, message, payload_data, detail=detail
+                            route, target, title, message, payload_data, detail=detail,
+                            allow_panel_actions=note.allow_panel_actions,
                         )
                     )
                     if not actionable:

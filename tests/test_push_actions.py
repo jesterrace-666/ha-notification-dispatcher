@@ -61,6 +61,53 @@ class MobileFixture(DispatcherFixture):
 
 
 class ActionTests(MobileFixture, IsolatedAsyncioTestCase):
+    async def test_history_action_is_owner_bound_confirmable_event_and_one_shot(self):
+        actions = [
+            {"action": "GARAGE_CLOSE", "title": "Tor schließen", "action_data": {"gate": 1}},
+            {"action": "PRIVATE", "title": "Gesperrt", "authenticationRequired": True},
+            {"action": "URI", "title": "Link", "uri": "/lovelace"},
+            {"action": "REPLY", "title": "Antwort"},
+        ]
+        await self.send(data={"actions": actions})
+        public = self.rows("linda")[0]["routes"][0]["actions"]
+        self.assertEqual([a["title"] for a in public], ["Tor schließen"])
+        self.assertNotIn("GARAGE_CLOSE", str(public))
+        key = public[0]["id"]
+        run = self.dispatcher.actions.async_panel_action
+        self.assertFalse(await run(Context(user_id="johannes"), key))
+        self.assertFalse(await run(Context(user_id="linda"), "GARAGE_CLOSE"))
+        events = []
+        @callback
+        def capture(event):
+            events.append(event)
+        self.addCleanup(self.hass.bus.async_listen("mobile_app_notification_action", capture))
+        ctx = Context(user_id="linda")
+        self.assertTrue(await run(ctx, key))
+        self.assertFalse(await run(ctx, key))
+        await self.hass.async_block_till_done()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].context.user_id, "linda")
+        self.assertEqual(dict(events[0].data), {"action": "GARAGE_CLOSE", "action_data": {"gate": 1}})
+        row = self.rows("linda")[0]["routes"][0]
+        self.assertNotIn("actions", row)
+        self.assertEqual(row["action_requested"], "Tor schließen")
+
+    async def test_history_action_requires_actual_current_delivery_and_expires(self):
+        actions = [{"action": "GARAGE_CLOSE", "title": "Tor schließen"}]
+        self.profiles[0]["only_when_home"] = True
+        await self.send(data={"actions": actions})
+        self.assertNotIn("actions", self.rows("linda")[0]["routes"][0])
+        entry = self.rows("johannes")[0]["routes"][0]["actions"][0]
+        run = self.dispatcher.actions.async_panel_action
+        device = self.mobile["config_entries"]["webhook_johannes"]
+        device.entry_id = "replacement"
+        self.assertFalse(await run(Context(user_id="johannes"), entry["id"]))
+        device.entry_id = "registration_johannes"
+        _, _, push = next(self.dispatcher.history.receipts("johannes"))
+        push["panel"]["expires"] = 0
+        self.assertNotIn("actions", self.rows("johannes")[0]["routes"][0])
+        self.assertFalse(await run(Context(user_id="johannes"), entry["id"]))
+
     def buttons(self, device, index=-1):
         return {
             a["title"]: a["action"]

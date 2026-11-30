@@ -27,7 +27,7 @@ Built-in groups:
 
 **Herald 1.7:** Mark a Companion push as read or be reminded in 5, 30, or 60 minutes directly from the notification. Personal reminders recheck the recipient's current rules, go only to the requesting device, and never create another system or fallback notification. No changes to automations are required.
 
-**Herald 1.9:** Open the **Benachrichtigen** sidebar panel and select **My availability**. Edit one day or several together using the weekly picker, choose precise times or an all-day window, or switch to 24/7. Existing schedules and sidebar bookmarks continue to work. Personal preferences take effect on save without administrator access or a restart.
+**Pulse 2.1:** Open the **Dispatcher** sidebar panel and select **My availability**. Edit one day or several together using the weekly picker, choose precise times or an all-day window, or switch to 24/7. Existing schedules and sidebar bookmarks continue to work. Personal preferences take effect on save without administrator access or a restart.
 
 Release highlight:
 
