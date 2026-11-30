@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -13,6 +13,7 @@ from test_notification_history import DispatcherFixture
 
 from custom_components.notification_dispatcher import async_setup_entry
 from custom_components.notification_dispatcher.const import DOMAIN
+from custom_components.notification_dispatcher.panel import websocket_history_action
 from custom_components.notification_dispatcher.push_actions import EVENT_ACTION
 
 MONDAY = datetime(2026, 11, 23, 12, tzinfo=UTC)
@@ -61,6 +62,16 @@ class MobileFixture(DispatcherFixture):
 
 
 class ActionTests(MobileFixture, IsolatedAsyncioTestCase):
+    async def test_untrusted_sender_cannot_mint_panel_events(self):
+        self.hass.auth = SimpleNamespace(async_get_user=AsyncMock(return_value=SimpleNamespace(is_admin=False)))
+        actions = [{"action": "GARAGE_CLOSE", "title": "Tor schließen"}]
+        await self.hass.services.async_call(
+            DOMAIN, "send", {"target": "linda", "message": "Test", "data": {"actions": actions}, "_allow_panel_actions": True},
+            context=Context(user_id="not-admin"), blocking=True,
+        )
+        self.assertNotIn("actions", self.rows("linda")[0]["routes"][0])
+        self.assertEqual(self.phones["linda"][0]["data"]["actions"][0], actions[0])
+
     async def test_history_action_is_owner_bound_confirmable_event_and_one_shot(self):
         actions = [
             {"action": "GARAGE_CLOSE", "title": "Tor schließen", "action_data": {"gate": 1}},
@@ -76,6 +87,11 @@ class ActionTests(MobileFixture, IsolatedAsyncioTestCase):
         run = self.dispatcher.actions.async_panel_action
         self.assertFalse(await run(Context(user_id="johannes"), key))
         self.assertFalse(await run(Context(user_id="linda"), "GARAGE_CLOSE"))
+        other = Mock()
+        other.context.return_value = Context(user_id="mara")
+        websocket_history_action(self.hass, other, {"id": 5, "key": key})
+        await self.hass.async_block_till_done()
+        other.send_error.assert_called_once()
         events = []
         @callback
         def capture(event):

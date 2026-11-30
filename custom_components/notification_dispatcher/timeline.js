@@ -121,9 +121,12 @@ export class Timeline {
       meta.append(el("span",null,w[row.type]||row.type));
       body.append(summary,details);
       for(const r of routes){
+        const scope=r.groups||w.scopes[r.scope];
+        if(scope)meta.append(el("span",null,scope));
         const prefix=r.for.length?"FB: "+r.for.map(n=>"@"+n.replace(/\s+/g,"_")).join(" ")+" · ":"";
         const status=prefix+(w[r.status]||r.status);
         meta.append(el("span","outcome "+r.status,status));
+        if(["sent","partial","already_sent"].includes(r.fallback))meta.append(el("span",null,w.forwarded+" ↗"));
         const lines=[status,r.reason && r.reason!=="not_attempted" && w[r.reason],r.fallback?w["fb_"+r.fallback]:!r.for.length&&r.status!=="sent"&&w.fb_none,
           r.read&&w.read,r.due&&w.due+" "+clock.format(new Date(r.due)),r.repeat&&[w["repeat_"+r.repeat],w[r.repeat_reason]].filter(Boolean).join(" · ")];
         for(const str of lines.filter(Boolean))details.append(el("div",null,str));

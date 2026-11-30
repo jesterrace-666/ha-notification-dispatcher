@@ -41,6 +41,8 @@ class Delivery:
     reason: str = "not_attempted"
     fallback: str | None = None
     push: dict[str, Any] | None = None
+    scope: str | None = None
+    groups: str = ""
 
     def private_result(self) -> dict[str, Any]:
         if self.accepted:
@@ -56,6 +58,8 @@ class Delivery:
             "reason": self.reason if status != "sent" else None,
             "fallback": self.fallback,
             "for": list(self.origins),
+            **({"scope": self.scope} if self.scope else {}),
+            **({"groups": self.groups} if self.groups else {}),
             **({"_push": self.push} if self.push is not None else {}),
         }
 
@@ -90,6 +94,7 @@ class NotificationHistory:
             routes = []
             for route in row["routes"]:
                 public = {k: route[k] for k in ("status", "reason", "fallback", "for")}
+                public.update({k: route[k] for k in ("scope", "groups") if k in route})
                 if push := route.get("_push"):
                     public.update(
                         {
@@ -105,8 +110,8 @@ class NotificationHistory:
                             public["action_requested"] = grant["used"]
                         elif not push.get("read") and dt_util.utcnow().timestamp() < grant["expires"]:
                             public["actions"] = [
-                                {"id": key, "title": item["title"]}
-                                for key, item in grant["choices"].items()
+                                {"id": key, "title": choice["item"]["title"]}
+                                for key, choice in grant["choices"].items()
                             ]
                 routes.append(public)
             result.append(

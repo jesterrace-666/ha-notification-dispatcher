@@ -5,6 +5,7 @@ import { Timeline, timelineStyle } from "./timeline.js";
 const words = {
   de: {
     title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
+    scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
     confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.", handed:"Übergeben",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
@@ -36,6 +37,7 @@ const words = {
   },
   en: {
     title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
+    scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
     confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.", handed:"Handed off",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
@@ -218,7 +220,6 @@ class NotificationDispatcherHistory extends HTMLElement {
     this.$("#history").hidden = this.view !== "history";
     this.$("#availability").active = this.view === "availability";
     this.$(".feed-title h2").textContent = w.personal;
-    this.$(".count").textContent = this.phase === "ready" ? this.rows.length + " " + w[this.rows.length === 1 ? "one" : "many"] : "";
     const select = this.$("select");
     select.setAttribute("aria-label", w.filter);
     const filter = select.value || "all";
@@ -228,6 +229,8 @@ class NotificationDispatcherHistory extends HTMLElement {
       this.filterLanguage = locale;
     }
     this.timeline.render(this.rows,this.phase,filter,locale,zone,w);
+    const count=this.$(".ledger").querySelectorAll("article").length;
+    this.$(".count").textContent=this.phase==="ready"?count+" "+w[count===1?"one":"many"]:"";
   }
 }
 if (!customElements.get("notification-dispatcher-history")) {

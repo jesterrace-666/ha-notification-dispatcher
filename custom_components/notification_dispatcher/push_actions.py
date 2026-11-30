@@ -194,8 +194,11 @@ class PushActions:
                 "choices": {}, "expires": (dt_util.utcnow() + timedelta(hours=1)).timestamp(),
             })
             for key, item in choices.items():
-                if item not in grant["choices"].values():
-                    grant["choices"][key] = item
+                choice = next((v for v in grant["choices"].values() if v["item"] == item), None)
+                if choice is None:
+                    choice = grant["choices"][key] = {"item": item, "targets": []}
+                if target not in choice["targets"]:
+                    choice["targets"].append(target)
         return True
 
     async def async_panel_action(self, context: Context, key: str) -> bool:
@@ -206,16 +209,17 @@ class PushActions:
         async with self._lock:
             for _, row, push in self.history.receipts(owner):
                 grant = push.get("panel", {})
-                item = grant.get("choices", {}).get(key)
-                if not item:
+                choice = grant.get("choices", {}).get(key)
+                if not choice:
                     continue
+                item = choice["item"]
                 if self._closed or grant.get("used") or push.get("read") or dt_util.utcnow().timestamp() >= grant["expires"]:
                     return False
                 if not any(
                     (device := endpoint(self.hass, target)) and device.owner == owner
                     and device.entry_id == ticket["registration"]
                     and not self.dispatcher.personal_push_denial(push, owner, row["type"], target)
-                    for target, ticket in push["devices"].items()
+                    for target, ticket in push["devices"].items() if target in choice["targets"]
                 ):
                     return False
                 grant["used"] = item["title"]
