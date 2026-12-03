@@ -57,8 +57,8 @@ class DispatcherWeekPicker extends HTMLElement {
       .rule{display:grid;grid-template-columns:minmax(0,1fr) auto 20px;align-items:center;gap:12px;width:100%;min-height:50px;text-align:left;border-top:1px solid var(--nd-line);padding:7px 5px}
       .rule:hover{background:var(--nd-hover)}.rule span:first-child{font-weight:550}.rule .range{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--nd-muted);font-size:14px}
       .rule ha-icon{--mdc-icon-size:16px;color:var(--nd-muted)}.empty,.note{color:var(--nd-muted);font-size:13px;line-height:1.45;margin:10px 0}
-      dialog{width:min(430px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:0;margin:auto;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-surface);color:var(--nd-text);box-shadow:0 16px 48px #0003}
-      dialog::backdrop{background:rgba(15,23,28,.46)}.dialog-head,.dialog-foot{padding:12px 18px}.dialog-head{border-bottom:1px solid var(--nd-line)}
+      dialog{width:min(430px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:0;margin:auto;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-surface);color:var(--nd-text);box-shadow:var(--ha-box-shadow-l, none)}
+      dialog::backdrop{background:transparent;backdrop-filter:var(--ha-dialog-scrim-backdrop-filter, none)}.dialog-head,.dialog-foot{padding:12px 18px}.dialog-head{border-bottom:1px solid var(--nd-line)}
       .dialog-head h3{font-size:18px}.dialog-body{padding:20px}.dialog-foot{border-top:1px solid var(--nd-line)}.end{display:flex;gap:6px;margin-left:auto}
       #preset{max-width:54%;min-height:36px;padding:4px 6px;background:var(--nd-surface);color:var(--nd-ink);border:1px solid var(--nd-line);border-radius:5px;font-size:13px}
       .dialog-body .strip{margin-bottom:12px}.allday{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-bottom:1px solid var(--nd-line);cursor:pointer}

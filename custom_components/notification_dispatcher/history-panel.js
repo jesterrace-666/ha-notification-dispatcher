@@ -6,8 +6,8 @@ const words = {
   de: {
     title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
     scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
-    handedTo:"Übergeben an", today:"Heute",
-    confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.", handed:"Übergeben",
+    handedTo:"Gesendet an", today:"Heute", sentHint:"Home Assistant hat den Versandauftrag ausgeführt. Das ist keine Lesebestätigung.",
+    confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
     history: "Verlauf", availability: "Meine Erreichbarkeit",
@@ -16,8 +16,8 @@ const words = {
     noMatch: "Keine passenden Nachrichten.", error: "Verlauf konnte nicht geladen werden.",
     info: "Info", warning: "Warnung", critical: "Kritisch", reminder: "Erinnerung", live: "Live",
     live_unsupported: "Dieses Ziel unterstützt keine Live-Aktivitäten",
-    sent: "Übergeben", partial: "Teilweise übergeben", blocked: "Nicht zugestellt",
-    failed: "Versand fehlgeschlagen", not_attempted: "Versand abgebrochen",
+    sent: "Gesendet", partial: "Teilweise gesendet", blocked: "Nicht gesendet",
+    failed: "Versand fehlgeschlagen", not_attempted: "Nicht versucht",
     person_not_home: "Nur zuhause: keine Anwesenheit erkannt",
     weekday_disabled: "Werktags ist keine Zustellung aktiviert",
     weekend_disabled: "Am Wochenende ist keine Zustellung aktiviert",
@@ -26,12 +26,12 @@ const words = {
     dnd_active: "Nicht stören: Ruhezeit aktiv", type_not_enabled: "Nachrichtentyp deaktiviert",
     no_notify_targets: "Kein Benachrichtigungsziel hinterlegt",
     invalid_notify_target: "Ungültiges Benachrichtigungsziel", notify_failed: "Fehler beim Notify-Aufruf",
-    fb_sent: "An Fallback übergeben", fb_partial: "Teilweise an Fallback übergeben",
+    fb_sent: "An Fallback weitergeleitet", fb_partial: "Teilweise an Fallback weitergeleitet",
     fb_already_sent: "Bereits direkt an Fallback übergeben", fb_empty: "Kein anderer Fallback-Empfänger",
     fb_failed: "Fallback-Versand fehlgeschlagen", fb_not_attempted: "Fallback nicht ausgeführt",
     fb_none: "Kein Fallback", untitled: "Ohne Titel",
     fb_blocked: "Kein Fallback-Empfänger war erreichbar", read: "Gelesen",
-    due: "Erneut erinnern um", repeat_sent: "Erinnerung übergeben",
+    due: "Erneut erinnern um", repeat_sent: "Erinnerung gesendet",
     repeat_blocked: "Erinnerung nicht zugestellt", repeat_failed: "Erinnerungsversand fehlgeschlagen",
     repeat_interrupted: "Erinnerungsversand unterbrochen", recipient_changed: "Empfänger oder Gerät nicht mehr zugeordnet",
     invalid_profile: "Empfängerregeln ungültig",
@@ -39,8 +39,8 @@ const words = {
   en: {
     title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
     scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
-    handedTo:"Handed off to", today:"Today",
-    confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.", handed:"Handed off",
+    handedTo:"Sent to", today:"Today", sentHint:"Home Assistant completed the send request. This is not a read receipt.",
+    confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
     history: "History", availability: "My availability",
@@ -49,19 +49,19 @@ const words = {
     noMatch: "No matching notifications.", error: "Could not load notification history.",
     info: "Info", warning: "Warning", critical: "Critical", reminder: "Reminder", live: "Live",
     live_unsupported: "This target does not support live activities",
-    sent: "Handed off", partial: "Partially handed off", blocked: "Not delivered",
-    failed: "Delivery failed", not_attempted: "Dispatch interrupted",
+    sent: "Sent", partial: "Partially sent", blocked: "Not sent",
+    failed: "Delivery failed", not_attempted: "Not attempted",
     person_not_home: "Home-only rule: home condition not met",
     weekday_disabled: "Weekday delivery is disabled", weekend_disabled: "Weekend delivery is disabled",
     outside_weekday_window: "Outside weekday hours", outside_weekend_window: "Outside weekend hours",
     dnd_active: "Do not disturb is active", type_not_enabled: "Notification type disabled",
     no_notify_targets: "No notification target configured", invalid_notify_target: "Invalid notification target",
-    notify_failed: "Notify action failed", fb_sent: "Handed off to fallback",
-    fb_partial: "Partially handed off to fallback", fb_already_sent: "Fallback already notified directly",
+    notify_failed: "Notify action failed", fb_sent: "Forwarded to fallback",
+    fb_partial: "Partially forwarded to fallback", fb_already_sent: "Fallback already notified directly",
     fb_empty: "No other fallback recipient", fb_failed: "Fallback delivery failed",
     fb_not_attempted: "Fallback not attempted", fb_none: "No fallback", untitled: "Untitled",
     fb_blocked: "No fallback recipient was available", read: "Read",
-    due: "Remind again at", repeat_sent: "Reminder handed off", repeat_blocked: "Reminder not delivered",
+    due: "Remind again at", repeat_sent: "Reminder sent", repeat_blocked: "Reminder not delivered",
     repeat_failed: "Reminder delivery failed", repeat_interrupted: "Reminder delivery interrupted",
     recipient_changed: "Recipient or device is no longer linked", invalid_profile: "Invalid recipient rules",
   },
@@ -75,10 +75,10 @@ class NotificationDispatcherHistory extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block;height:100%;overflow:auto;box-sizing:border-box;--nd-bg:var(--primary-background-color,#f5f7f8);--nd-surface:var(--card-background-color,#fff);--nd-text:var(--primary-text-color,#1d292f);--nd-muted:var(--secondary-text-color,#56676e);--nd-line:var(--divider-color,#d8e1e3);--nd-border:color-mix(in srgb,var(--nd-muted) 45%,var(--nd-surface));--nd-accent:var(--primary-color,#058398);--nd-action:color-mix(in srgb,var(--nd-accent) 57%,#0c4750);--nd-on-action:#fff;--nd-ink:color-mix(in srgb,var(--nd-accent) 55%,var(--nd-text));--nd-tint:color-mix(in srgb,var(--nd-accent) 12%,var(--nd-surface));--nd-mark:color-mix(in srgb,var(--nd-accent) 46%,var(--nd-line));--nd-hover:color-mix(in srgb,var(--nd-text) 6%,var(--nd-surface));--nd-off:color-mix(in srgb,var(--nd-text) 12%,var(--nd-surface));--nd-error:var(--error-color,#bd423e);color:var(--nd-text);background:var(--nd-bg);font:400 15px/1.45 var(--ha-font-family-body,var(--primary-font-family,Roboto,system-ui,sans-serif));letter-spacing:0}
+        :host{display:block;height:100%;overflow:auto;box-sizing:border-box;--nd-bg:var(--primary-background-color);--nd-surface:var(--card-background-color, var(--ha-card-background, var(--nd-bg)));--nd-text:var(--primary-text-color);--nd-muted:var(--secondary-text-color, var(--nd-text));--nd-line:var(--divider-color);--nd-border:var(--ha-card-border-color, var(--nd-line));--nd-accent:var(--primary-color);--nd-action:var(--primary-color);--nd-on-action:var(--text-primary-color, var(--ha-color-on-primary-loud));--nd-ink:var(--primary-color);--nd-tint:var(--ha-color-fill-primary-quiet-resting, var(--secondary-background-color, var(--nd-surface)));--nd-mark:var(--nd-accent);--nd-hover:var(--ha-color-fill-neutral-quiet-hover, var(--secondary-background-color, var(--nd-surface)));--nd-off:var(--secondary-background-color, var(--ha-color-fill-neutral-normal-resting, var(--nd-surface)));--nd-error:var(--error-color, var(--nd-text));--nd-warning:var(--warning-color, var(--nd-text));--nd-success:var(--success-color, var(--nd-text));color:var(--nd-text);background:var(--nd-bg);font:400 15px/1.45 var(--ha-font-family-body,var(--primary-font-family,Roboto,system-ui,sans-serif));letter-spacing:0}
         ${controls}
         header{position:sticky;top:0;z-index:2;background:var(--nd-surface);border-bottom:1px solid var(--nd-line)}.toolbar{display:flex;align-items:center;min-height:58px;padding:5px 18px;gap:10px}
-        .brand{width:31px;height:31px;border-radius:7px;display:block}h1{font-size:20px;font-weight:600;line-height:1.2;margin:0;flex:1;overflow-wrap:anywhere}
+        .brand{display:grid;place-items:center;width:31px;height:31px;color:var(--nd-accent)}.brand ha-icon{--mdc-icon-size:26px}h1{font-size:20px;font-weight:600;line-height:1.2;margin:0;flex:1;overflow-wrap:anywhere}
         .band{background:var(--nd-surface);border-bottom:1px solid var(--nd-line)}.inner,main{width:100%;margin-inline:auto;padding-inline:26px}
         .tabs{display:flex;gap:16px}.tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:47px;padding:4px 5px;border-bottom:3px solid transparent;font-size:14px;font-weight:600;color:var(--nd-muted)}
         .tabs button ha-icon{--mdc-icon-size:18px}.tabs button[aria-selected=true]{color:var(--nd-ink);border-color:var(--nd-ink)}
@@ -103,7 +103,7 @@ class NotificationDispatcherHistory extends HTMLElement {
         @container(max-width:680px){:host([data-view="history"]) .tabs,.feed-head,.private{padding-inline:12px}.feed-title{gap:2px 8px}.feed-head{gap:6px}.feed-title h2{font-size:15px}}
         ${timelineStyle}
       </style>
-      <header><div class="toolbar"><ha-menu-button></ha-menu-button><img class="brand" width="31" height="31" alt="" src="${new URL("./icon.png", import.meta.url).href}"><h1></h1>
+      <header><div class="toolbar"><ha-menu-button></ha-menu-button><span class="brand">${glyph("email-fast-outline")}</span><h1></h1>
         <div class="identity">${glyph("account-circle-outline")}<span></span></div><button class="icon-btn" id="refresh" type="button">${glyph("refresh")}</button></div></header>
       <div class="band"><div class="inner tabs" role="tablist"><button type="button" id="tab-history" role="tab" aria-controls="history">${glyph("history")}<span></span></button>
         <button type="button" id="tab-availability" role="tab" aria-controls="availability">${glyph("calendar-clock-outline")}<span></span></button></div></div>
@@ -236,7 +236,7 @@ class NotificationDispatcherHistory extends HTMLElement {
     select.setAttribute("aria-label", w.filter);
     const filter = select.value || "all";
     if (this.filterLanguage !== locale) {
-      select.replaceChildren(...["all", "sent", "problems", "forwarded"].map(key => new Option(key==="sent"?w.handed:w[key], key)));
+      select.replaceChildren(...["all", "sent", "problems", "forwarded"].map(key => new Option(w[key], key)));
       select.value = filter;
       this.filterLanguage = locale;
     }

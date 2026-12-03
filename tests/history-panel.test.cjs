@@ -11,7 +11,8 @@ async function openPanel(t, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, locale: "de-DE" });
   const names = ("plus close trash-can-outline pencil-outline earth calendar-week-outline infinity clock-check-outline " +
     "home-outline information-outline alert-outline clock-outline alert-octagon-outline lock-outline check refresh " +
-    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse account-circle-outline tablet cellphone").split(" ");
+    "history calendar-clock-outline filter-variant chevron-down email-fast-outline menu pulse account-circle-outline tablet cellphone " +
+    "account-outline account-multiple-outline account-group-outline arrow-u-right-top alert-circle-outline minus-circle-outline pause-circle-outline email-open-outline alarm").split(" ");
   const paths = Object.fromEntries(names.map(name => {
     const value = mdi["mdi" + name.split("-").map(s => s[0].toUpperCase() + s.slice(1)).join("")];
     assert.ok(value, "Unknown Material Design icon " + name);
@@ -59,6 +60,40 @@ async function shot(page, name) {
   if (process.env.HISTORY_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.HISTORY_SCREENSHOTS, name + ".png") });
 }
 
+test("active HA theme reaches the history, device list and schedule dialog without a reload", async t => {
+  const page=await openPanel(t,880,800);
+  await darkTheme(page,true);
+  await page.evaluate(()=>{
+    const p=document.createElement("notification-dispatcher-history");document.body.append(p);
+    p.hass={user:{id:"u"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>m.type.endsWith("/history")?[
+      {id:"r",timestamp:"2026-12-01T10:00:00Z",type:"warning",title:"Test",message:"Nachricht",routes:[{for:[],scope:"personal",status:"sent"}]}
+    ]:{state:"ready",revision:"r",settings:{always_notify:false,only_when_home:false,weekday_window:"08:00-20:00",weekend_window:"",enabled_types:["info"]},
+      devices:{revision:"d",options:[{id:"p",name:"Telefon",platform:"ios"}],selected:["p"]}}};
+  });
+  const color=(selector,property)=>page.locator(selector).first().evaluate((el,p)=>getComputedStyle(el)[p],property);
+  const setTokens=async palette=>page.evaluate(p=>{
+    for(const [key,value] of Object.entries(p))document.documentElement.style.setProperty("--"+key,value);
+  },palette);
+  const sky="rgb(41, 96, 142)",rose="rgb(167, 58, 103)",soft="rgb(53, 65, 77)";
+  await page.locator(".badge.warning").waitFor();
+  await setTokens({"warning-color":rose,"primary-color":sky,"text-primary-color":soft,"success-color":sky});
+  assert.equal(await color(".badge.warning","color"),rose);
+  assert.equal(await color(".brand","color"),sky);
+  assert.equal(await color(".outcome.sent ha-icon","color"),sky);
+  await setTokens({"warning-color":sky,"primary-color":rose,"success-color":rose});
+  assert.equal(await color(".badge.warning","color"),sky);
+  assert.equal(await color(".outcome.sent ha-icon","color"),rose);
+  await page.getByRole("tab",{name:"Meine Erreichbarkeit"}).click();
+  await page.getByRole("checkbox",{name:"Telefon"}).waitFor();
+  assert.equal(await color(".device input","accentColor"),rose);
+  assert.equal(await color("button[type=submit]","backgroundColor"),rose);
+  assert.equal(await color("button[type=submit]","color"),soft);
+  await page.getByRole("button",{name:"Montag: 08:00 – 20:00"}).click();
+  await setTokens({"card-background-color":soft,"ha-dialog-scrim-backdrop-filter":"blur(3px)"});
+  assert.equal(await color("dialog[open]","backgroundColor"),soft);
+  assert.equal(await page.locator("dialog[open]").evaluate(d=>getComputedStyle(d,"::backdrop").backdropFilter),"blur(3px)");
+});
+
 for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 700]]) {
   test(layout + ": scoped history, filters, refresh and account switch", async (t) => {
     const page = await openPanel(t, width, height);
@@ -93,18 +128,19 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       panel.hass = session("linda", async () => items);
     });
     await page.locator(".moment").first().click();
-    await page.getByText("An Fallback übergeben", { exact: false }).waitFor();
+    await page.getByText("An Fallback weitergeleitet", { exact: true }).waitFor();
     await page.getByRole("heading", {name:"Dispatcher",exact:true}).waitFor();
-    assert.ok(await page.locator("img.brand").evaluate(img => img.complete && img.naturalWidth > 0));
+    assert.ok(await page.locator(".brand ha-icon").evaluate(icon => !!icon.shadowRoot.querySelector("path")));
     assert.equal(await page.locator("article").count(), 4);
     await page.locator(".moment").nth(1).click();
     await page.getByText("Gelesen", { exact: true }).waitFor();
-    await page.getByText("Übergeben an: JMI iPhone Duo", {exact:true}).waitFor();
+    await page.getByText("Gesendet an: JMI iPhone Duo", {exact:true}).waitFor();
     await page.getByRole("heading",{name:"Heute · 23. November 2026"}).waitFor();
     assert.equal(await page.locator(".moment time").first().innerText(),"00:03:41");
     await page.locator(".moment").nth(2).click();
     await page.getByText("Erneut erinnern um 20:12", { exact: true }).waitFor();
-    assert.ok(await page.locator(".outcome").filter({hasText:"FB: @Mara · Übergeben"}).isVisible());
+    assert.ok(await page.getByText("FB: @Mara",{exact:true}).isVisible());
+    assert.equal(await page.locator("article").nth(1).locator(".outcome").innerText(),"Gesendet");
     const filter = page.getByRole("combobox", { name: "Status" });
     await filter.selectOption("problems");
     assert.equal(await page.locator("article").count(), 2);
@@ -161,7 +197,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       const examples=[
         ["reminder","Daily Briefing","Bewölkt, 3 °C. Dein erster Termin beginnt um 09:00 Uhr.","personal"],
         ["info","Schlafzimmer lüften","CO₂ seit 10 Minuten erhöht. Aktuell 1022 ppm.","all"],
-        ["info","Home Assistant wieder online","Der Neustart ist abgeschlossen.","personal"],
+        ["info","Home Assistant wieder online","Der Neustart ist abgeschlossen.","multiple"],
         ["live","Geschirrspüler","Das Programm läuft. Noch 35 Minuten.","group"],
         ["info","Updates abgeschlossen","Zwei Updates installiert. Keine Probleme.","all"]
       ];
@@ -177,6 +213,9 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     },layout==="desktop"?200:0);
     const pins=page.locator(".moment");
     await pins.first().waitFor();
+    for (const [label,icon] of [["Persönlich","account-outline"],["Mehrere","account-multiple-outline"],["Gruppe","account-group-outline"],["Alle","earth"]])
+      assert.equal(await page.locator('.audience[aria-label="'+label+'"] ha-icon').first().getAttribute("icon"),"mdi:"+icon);
+    assert.equal(await page.locator('.moment[title="Live"] .badge ha-icon').first().getAttribute("icon"),"mdi:pulse");
     const geometry=await page.locator(".ledger").evaluate(l=>{
       const host=l.getRootNode().host, bounds=n=>n.getBoundingClientRect(), rect=bounds(l);
       const article=l.querySelector("article"),badge=bounds(article.querySelector(".badge")), time=bounds(article.querySelector("time"));

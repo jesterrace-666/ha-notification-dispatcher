@@ -18,7 +18,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .push_actions import Endpoint, endpoint
+from .push_actions import Endpoint, companion_services, endpoint
 
 CORE_SUPPORTS_IOS = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 7)
 RETENTION = timedelta(days=30)
@@ -149,11 +149,7 @@ class LiveActivities:
         if device and device.entry_id == registration and device.owner == owner:
             return device.service
         # A phone can be renamed. Never clear a replacement reusing its old service.
-        mobile = self.hass.data.get("mobile_app", {})
-        for service, webhook in getattr(
-            mobile.get("notify"), "registered_targets", {}
-        ).items():
-            reg = mobile.get("config_entries", {}).get(webhook)
+        for service, reg in companion_services(self.hass).items():
             if (
                 reg
                 and reg.entry_id == registration

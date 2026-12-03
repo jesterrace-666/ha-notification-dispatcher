@@ -16,7 +16,7 @@ from .preferences import websocket_preferences, websocket_update_preferences
 PANEL_PATH = "notification-verlauf"
 PANEL_NAME = "notification-dispatcher-history"
 # Version the whole module graph: sibling imports resolve in the same directory.
-ASSET_ROOT = "/notification_dispatcher_static/activity-v1"
+ASSET_ROOT = "/notification_dispatcher_static/activity-v2"
 ASSET_URL = f"{ASSET_ROOT}/history.js"
 
 
