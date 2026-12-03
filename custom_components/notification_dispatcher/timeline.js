@@ -15,17 +15,17 @@ const button = (cls, text) => {
 };
 
 export const timelineStyle = `
-  .ledger{--axis:65px;position:relative;max-height:clamp(300px,62dvh,780px);overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;border-block:1px solid var(--nd-line);background:var(--nd-surface)}
-  .ledger h3{position:sticky;z-index:1;top:0;display:flex;align-items:center;margin:0;padding:0 10px;height:34px;background:var(--nd-bg);border-bottom:1px solid var(--nd-line);font-size:13px;font-weight:600}
-  .entry{display:grid;grid-template-columns:calc(var(--axis) + 22px) minmax(0,1fr);position:relative}
+  .ledger{--axis:54px;--gutter:30px;--day-h:44px;position:relative;max-height:clamp(300px,63dvh,780px);overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;scroll-padding-top:var(--day-h);border-block:1px solid var(--nd-line);background:var(--nd-surface)}
+  .ledger h3{position:sticky;z-index:1;top:0;display:flex;align-items:center;margin:0;padding:0 var(--gutter);height:var(--day-h);background:var(--nd-bg);border-bottom:1px solid var(--nd-line);font-size:13px;font-weight:600}
+  .entry{display:grid;grid-template-columns:calc(var(--axis) + 22px) minmax(0,1fr);position:relative;margin-inline:var(--gutter)}
   .entry::before{content:"";position:absolute;inset-block:0;left:var(--axis);width:2px;background:var(--nd-border);pointer-events:none}
-  .moment{position:relative;align-self:start;min-height:50px;width:100%;padding:0 0 0 5px;text-align:left;color:var(--nd-muted);font-size:13px;font-variant-numeric:tabular-nums}
-  .moment::after{content:"";position:absolute;left:calc(var(--axis) - 4px);top:20px;width:10px;height:10px;border-radius:50%;border:2px solid var(--nd-border);background:var(--nd-surface)}
+  .moment{position:relative;align-self:start;min-height:65px;width:100%;padding:0;text-align:left;color:var(--nd-muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .moment::after{content:"";position:absolute;left:calc(var(--axis) - 4px);top:28px;width:10px;height:10px;border-radius:50%;border:2px solid var(--nd-border);background:var(--nd-surface)}
   .moment[aria-current=true]{font-weight:650;color:var(--nd-ink)}.moment[aria-current=true]::after{background:var(--nd-ink);border-color:var(--nd-ink);box-shadow:0 0 0 3px var(--nd-tint)}
-  .entry-body{min-width:0;padding:0 8px 10px 0;border-bottom:1px solid var(--nd-line)}.ledger section article:last-child .entry-body{border:0}
-  .summary{width:100%;display:grid;grid-template-columns:23px minmax(0,1fr) 18px;gap:8px;align-items:start;text-align:start;padding:14px 2px 3px}
-  .summary:hover{background:var(--nd-hover)}.summary>ha-icon{color:var(--nd-muted)}.summary[aria-expanded=true]>ha-icon:last-child{transform:rotate(180deg)}
-  .entry strong,.entry .message{display:block;overflow-wrap:anywhere}.entry strong{font-size:15px;font-weight:600}.entry .message{white-space:pre-wrap;margin:2px 0 4px}
+  .entry-body{min-width:0;padding:0 0 14px;border-bottom:1px solid var(--nd-line)}.ledger section article:last-child .entry-body{border:0}
+  .summary{width:100%;display:grid;grid-template-columns:26px minmax(0,1fr) 18px;gap:12px;align-items:start;text-align:start;padding:21px 10px 6px}
+  .summary:hover{background:var(--nd-hover)}.summary>ha-icon{color:var(--nd-muted)}.summary>ha-icon:last-child{justify-self:end}.summary[aria-expanded=true]>ha-icon:last-child{transform:rotate(180deg)}
+  .entry strong,.entry .message{display:block;overflow-wrap:anywhere}.entry strong{font-size:15px;font-weight:600}.entry .message{white-space:pre-wrap;margin:5px 0 8px}
   .metadata,.choices,.confirmation{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.metadata,.entry-details,.requested{color:var(--nd-muted);font-size:13px;overflow-wrap:anywhere}
   .outcome::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nd-muted);margin-right:5px}
   .outcome.sent::before{background:var(--success-color,#438161)}.outcome.failed::before{background:var(--nd-error)}.outcome.blocked::before,.outcome.partial::before{background:var(--warning-color,#a77714)}
@@ -33,7 +33,9 @@ export const timelineStyle = `
   .choices,.confirmation,.requested{margin:8px 0 2px 33px}.choices:empty{display:none}.choices button{border:1px solid var(--nd-ink);border-radius:18px;color:var(--nd-ink);min-height:36px;padding:4px 12px;overflow-wrap:anywhere;max-width:100%}
   .confirmation{padding:9px;background:var(--nd-bg);border-left:2px solid var(--nd-ink)}.confirmation span{width:100%;overflow-wrap:anywhere}
   .moment:focus-visible,.summary:focus-visible{outline-offset:-2px}
-  @media(max-width:600px){.ledger{--axis:55px}.summary{grid-template-columns:minmax(0,1fr) 16px}.summary>ha-icon:first-child{display:none}.entry-details,.choices,.confirmation,.requested{margin-left:2px}.metadata{gap:3px 8px}.moment{padding-left:2px}.entry-body{padding-right:4px}}
+  .entry-details,.choices,.requested{margin-inline-start:48px}.confirmation{margin-inline-start:0}
+  @container(max-width:680px){.ledger{--axis:44px;--gutter:16px;--day-h:40px}.entry{grid-template-columns:60px minmax(0,1fr)}.summary{grid-template-columns:minmax(0,1fr) 16px;gap:6px;padding:18px 4px 5px}.summary>ha-icon:first-child{display:none}.entry-details,.choices,.requested{margin-left:4px}.metadata{gap:3px 8px}}
+  @container(max-width:400px){.ledger{--axis:39px;--gutter:12px}.entry{grid-template-columns:52px minmax(0,1fr)}}
   @media(pointer:coarse){.choices button{min-height:44px}}
 `;
 
@@ -71,7 +73,7 @@ export class Timeline {
     const l=this.list,pins=this.pins();
     if (!pins.length||!l.clientHeight||(this.lock!==null&&Math.abs(l.scrollTop-this.lock)<2)) return;
     this.lock=null;
-    const y=l.getBoundingClientRect().top+35;
+    const y=l.getBoundingClientRect().top+l.querySelector("h3").offsetHeight+1;
     const p=l.scrollTop>0&&l.scrollTop+l.clientHeight>=l.scrollHeight-2 ? pins.at(-1) :
       pins.reduce((a,b)=>Math.abs(a.getBoundingClientRect().top-y)<=Math.abs(b.getBoundingClientRect().top-y)?a:b);
     this.mark(p.dataset.key);
@@ -88,7 +90,7 @@ export class Timeline {
     this.expand(key);
     this.mark(key);
     const pin=this.pins().find(p=>p.dataset.key===key);
-    this.list.scrollTop+=pin.getBoundingClientRect().top-this.list.getBoundingClientRect().top-35;
+    this.list.scrollTop+=pin.getBoundingClientRect().top-this.list.getBoundingClientRect().top-pin.closest("section").querySelector("h3").offsetHeight-1;
     this.lock=this.list.scrollTop;
     pin.focus({preventScroll:true});
   }
@@ -130,6 +132,7 @@ export class Timeline {
         const lines=[status,r.reason && r.reason!=="not_attempted" && w[r.reason],r.fallback?w["fb_"+r.fallback]:!r.for.length&&r.status!=="sent"&&w.fb_none,
           r.read&&w.read,r.due&&w.due+" "+clock.format(new Date(r.due)),r.repeat&&[w["repeat_"+r.repeat],w[r.repeat_reason]].filter(Boolean).join(" · ")];
         for(const str of lines.filter(Boolean))details.append(el("div",null,str));
+        if(r.devices?.length)details.append(el("div",null,w.handedTo+": "+r.devices.join(", ")));
         if(r.action_requested)body.append(el("div","requested",w.requested+": "+r.action_requested));
         if(r.actions?.length)this.buttons(body,r.actions,w);
       }

@@ -11,7 +11,7 @@ async function openPanel(t, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, locale: "de-DE" });
   const names = ("plus close trash-can-outline pencil-outline earth calendar-week-outline infinity clock-check-outline " +
     "home-outline information-outline alert-outline clock-outline alert-octagon-outline lock-outline check refresh " +
-    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse account-circle-outline").split(" ");
+    "history calendar-clock-outline filter-variant chevron-down email-outline menu pulse account-circle-outline tablet cellphone").split(" ");
   const paths = Object.fromEntries(names.map(name => {
     const value = mdi["mdi" + name.split("-").map(s => s[0].toUpperCase() + s.slice(1)).join("")];
     assert.ok(value, "Unknown Material Design icon " + name);
@@ -75,7 +75,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       });
       window.items = [
         make("Büro", "blocked", { reason: "person_not_home", fallback: "sent" }),
-        make("Wartung", "sent", { for: ["Mara"], read: true }),
+        make("Wartung", "sent", { for: ["Mara"], read: true, devices: ["JMI iPhone Duo"] }),
         make("Update", "sent", { due: "2026-11-22T19:12:00+00:00" }),
         make("Erinnerung", "sent", { repeat: "blocked", repeat_reason: "dnd_active" }),
       ];
@@ -98,6 +98,16 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.equal(await page.locator("article").count(), 4);
     await page.locator(".moment").nth(1).click();
     await page.getByText("Gelesen", { exact: true }).waitFor();
+    await page.getByText("Übergeben an: JMI iPhone Duo", {exact:true}).waitFor();
+    const margins = await page.locator(".ledger").evaluate(l => {
+      const bounds = l.getBoundingClientRect();
+      const left = l.querySelector(".moment").getBoundingClientRect().left - bounds.left;
+      const right = bounds.right - l.querySelector(".summary>ha-icon:last-child").getBoundingClientRect().right;
+      return {left, right, width:bounds.width};
+    });
+    assert.ok(margins.left >= (layout==="desktop"?30:12), JSON.stringify(margins));
+    assert.ok(margins.right >= (layout==="desktop"?39:15), JSON.stringify(margins));
+    if(layout==="desktop") assert.ok(margins.width > 1020, JSON.stringify(margins));
     await page.locator(".moment").nth(2).click();
     await page.getByText("Erneut erinnern um 20:12", { exact: true }).waitFor();
     assert.ok(await page.locator(".outcome").filter({hasText:"FB: @Mara · Übergeben"}).isVisible());
@@ -172,6 +182,50 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await page.getByText("Aktion angefordert: Garagentor schließen",{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>issued),[{type:"notification_dispatcher/history/action",key:"opaque-key"}]);
     assert.equal(await action.count(),0);
+  });
+
+  test(layout + ": choose own push devices, discard, save and switch accounts", async t => {
+    const page = await openPanel(t, width, height);
+    await page.evaluate(() => {
+      window.panel = document.createElement("notification-dispatcher-history"); document.body.append(panel);
+      const current = {state:"ready", revision:"r1", quiet_window:"", quiet_in_24h:false,
+        settings:{always_notify:true, only_when_home:false, weekday_window:"", weekend_window:"", enabled_types:["info"]},
+        devices:{revision:"d1", options:[{id:"phone",name:"JMI iPhone Duo",platform:"iOS"},{id:"pad",name:"iPad",platform:"iPadOS"}],selected:["phone"]}};
+      window.updates = [];
+      window.session = id => ({user:{id,name:id==="u"?"Johannes":"Linda"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>{
+        if(m.type.endsWith("/history"))return [];
+        if(id!=="u")return {state:"unlinked"};
+        if(m.type.endsWith("/update")){
+          updates.push(structuredClone(m));
+          if(m.devices){current.devices.selected=m.devices.selected;current.devices.revision="d2";}
+          current.settings=m.settings;current.revision="r2";
+        }
+        return structuredClone(current);
+      }});
+      panel.hass=session("u");
+    });
+    const tab=page.getByRole("tab",{name:"Meine Erreichbarkeit"});
+    await tab.click();
+    const phone=page.getByRole("checkbox",{name:"JMI iPhone Duo"}), pad=page.getByRole("checkbox",{name:"iPad"});
+    const save=page.getByRole("button",{name:"Speichern",exact:true});
+    assert.ok(await phone.isChecked()); assert.ok(!(await pad.isChecked()));
+    await phone.click();
+    await page.getByText("Wähle zuerst ein anderes Gerät aus.",{exact:false}).waitFor();
+    assert.ok(await phone.isChecked()); assert.ok(await save.isDisabled());
+    await pad.check(); await phone.uncheck();
+    await page.getByRole("button",{name:"Verwerfen",exact:true}).click();
+    assert.ok(await phone.isChecked()); assert.ok(!(await pad.isChecked()));
+    await pad.check(); await phone.uncheck();
+    await page.getByRole("tab",{name:"Verlauf",exact:true}).click(); await tab.click();
+    assert.ok(await pad.isChecked()); assert.ok(!(await phone.isChecked()));
+    await save.click(); await page.getByText("Erreichbarkeit gespeichert.").waitFor();
+    assert.deepEqual(await page.evaluate(()=>updates[0].devices),{revision:"d1", selected:["pad"]});
+    await page.getByLabel("Nur wenn zuhause").check(); await save.click();
+    await page.waitForFunction(()=>updates.length===2);
+    assert.ok(await page.evaluate(()=>!("devices" in updates[1]) && !("notify_targets" in updates[1].settings)));
+    await page.evaluate(()=>{panel.hass=session("linda");});
+    await tab.click();
+    assert.equal(await phone.count(),0); assert.equal(await pad.count(),0);
   });
 
   test(layout + ": personal availability, saving, conflicts and account isolation", async t => {

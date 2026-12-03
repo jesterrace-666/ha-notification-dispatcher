@@ -44,6 +44,7 @@ from .const import (
     TYPE_CRITICAL,
     WEEKDAYS,
 )
+from .devices import DeviceChoices
 from .history import linked_user_id
 
 _CLOCK = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
@@ -154,7 +155,9 @@ def websocket_preferences(
         )
         return
     try:
-        result = _snapshot(*matches[0])
+        entry, profile = matches[0]
+        result = _snapshot(entry, profile)
+        result["devices"] = DeviceChoices(hass, connection.user.id, profile).public()
     except InvalidTimeWindow:
         connection.send_error(msg["id"], "invalid_profile", "Invalid saved time window")
         return
@@ -168,6 +171,7 @@ def websocket_preferences(
         vol.Required("revision"): str,
         vol.Required("settings"): dict,
         vol.Optional("clear_quiet_hours"): bool,
+        vol.Optional("devices"): {vol.Required("revision"): str, vol.Required("selected"): [str]},
     }
 )
 def websocket_update_preferences(
@@ -213,6 +217,17 @@ def websocket_update_preferences(
         {*settings[CONF_ENABLED_TYPES], TYPE_CRITICAL}
     )
     updated = {**profile, **settings}
+    if "devices" in msg:
+        choices = DeviceChoices(hass, connection.user.id, profile)
+        edit = msg["devices"]
+        if edit["revision"] != choices.revision:
+            connection.send_error(msg["id"], "preferences_changed", "Reload the current devices")
+            return
+        try:
+            updated.update(choices.update(edit["selected"]))
+        except ValueError:
+            connection.send_error(msg["id"], "invalid_devices", "Select at least one of your available devices")
+            return
     if msg.get("clear_quiet_hours") is True and current["quiet_window"]:
         updated[CONF_DND_WINDOW] = ""
         for key in (CONF_DND_ENABLED, CONF_DND_START, CONF_DND_END):
@@ -226,4 +241,6 @@ def websocket_update_preferences(
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_PROFILES: profiles}
     )
-    connection.send_result(msg["id"], _snapshot(entry, updated))
+    result = _snapshot(entry, updated)
+    result["devices"] = DeviceChoices(hass, connection.user.id, updated).public()
+    connection.send_result(msg["id"], result)

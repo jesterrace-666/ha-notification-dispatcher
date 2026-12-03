@@ -32,6 +32,7 @@ from .const import (
     CONF_GROUP_ID,
     CONF_GROUP_MEMBERS,
     CONF_NAME,
+    CONF_DEVICE_BINDINGS,
     CONF_NOTIFY_TARGETS,
     CONF_ONLY_WHEN_HOME,
     CONF_PERSON_ENTITY_ID,
@@ -231,15 +232,18 @@ def _profile_from_user_input(
     if existing and existing.get(CONF_PERSON_ENTITY_ID) == person_entity_id:
         quiet = {k: existing[k] for k in (CONF_DND_WINDOW, CONF_DND_ENABLED, CONF_DND_START, CONF_DND_END) if k in existing}
 
+    targets = _targets_from_input(user_input.get(CONF_NOTIFY_TARGETS, ""), known_targets)
+    pins = {
+        target: pin for target, pin in existing.get(CONF_DEVICE_BINDINGS, {}).items()
+        if target in targets and existing.get(CONF_PERSON_ENTITY_ID) == person_entity_id
+    }
     return {
         CONF_PROFILE_ID: existing.get(CONF_PROFILE_ID, uuid4().hex),
         CONF_NAME: _person_name(hass, person_entity_id),
         CONF_TARGET_KEY: target_key or _target_key_from_person_entity(person_entity_id),
         CONF_PERSON_ENTITY_ID: person_entity_id,
-        CONF_NOTIFY_TARGETS: _targets_from_input(
-            user_input.get(CONF_NOTIFY_TARGETS, ""),
-            known_targets,
-        ),
+        CONF_NOTIFY_TARGETS: targets,
+        **({CONF_DEVICE_BINDINGS: pins} if pins else {}),
         CONF_ENABLED_TYPES: sorted(enabled_types),
         CONF_ALWAYS_NOTIFY: always_notify,
         CONF_ONLY_WHEN_HOME: user_input.get(CONF_ONLY_WHEN_HOME, False),

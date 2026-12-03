@@ -53,6 +53,7 @@ class Endpoint:
     owner: str
     os: str
     os_version: str = ""
+    name: str = ""
 
 
 def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
@@ -85,6 +86,7 @@ def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
         reg.data.get("user_id", ""),
         str(reg.data.get("os_name", "")).lower(),
         str(reg.data.get("os_version", "")),
+        reg.data.get("device_name") or getattr(reg, "title", "") or name,
     )
 
 

@@ -41,6 +41,7 @@ from .const import (
     CONF_GROUP_MEMBERS,
     CONF_GROUPS,
     CONF_NAME,
+    CONF_DEVICE_BINDINGS,
     CONF_NOTIFY_TARGETS,
     CONF_ONLY_WHEN_HOME,
     CONF_PERSON_ENTITY_ID,
@@ -535,9 +536,18 @@ class NotificationDispatcher:
             return
 
         for target in targets:
-            device = None
+            device = endpoint(self.hass, target) if route.owner or live else None
+            bindings = profile.get(CONF_DEVICE_BINDINGS, {})
+            pin = bindings.get(target, bindings.get(target.removeprefix("notify.")))
+            if pin is not None:
+                device = device or endpoint(self.hass, target)
+                owner = linked_user_id(self.hass, profile.get(CONF_PERSON_ENTITY_ID, ""))
+                if not owner or not device or device.owner != owner or pin != [owner, device.entry_id]:
+                    route.reason = "recipient_changed"
+                    result["skipped"].append({"profile": _profile_name(profile), "target": target, "reason": route.reason})
+                    continue
             if live and target != "notify.persistent_notification":
-                device = endpoint(self.hass, target)
+                device = device or endpoint(self.hass, target)
                 if device is None or not supports_live(device):
                     route.reason = "live_unsupported"
                     result["skipped"].append(
@@ -605,6 +615,8 @@ class NotificationDispatcher:
                 )
             else:
                 route.accepted += 1
+                if device and route.owner and device.owner == route.owner and device.name not in route.devices:
+                    route.devices.append(device.name)
                 if actionable and self.history is not None:
                     self.history.record([route], note, stage=True)
                 sent = {"profile": _profile_name(profile), "target": target}

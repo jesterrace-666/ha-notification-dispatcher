@@ -43,10 +43,11 @@ class Delivery:
     push: dict[str, Any] | None = None
     scope: str | None = None
     groups: str = ""
+    devices: list[str] = field(default_factory=list)
 
     def private_result(self) -> dict[str, Any]:
         if self.accepted:
-            status = "partial" if self.failed or self.reason == "live_unsupported" else "sent"
+            status = "partial" if self.failed or self.reason in {"live_unsupported", "recipient_changed"} else "sent"
         elif self.failed or self.reason == "no_notify_targets":
             status = "failed"
         elif self.reason == "not_attempted":
@@ -60,6 +61,7 @@ class Delivery:
             "for": list(self.origins),
             **({"scope": self.scope} if self.scope else {}),
             **({"groups": self.groups} if self.groups else {}),
+            **({"devices": list(self.devices)} if self.devices else {}),
             **({"_push": self.push} if self.push is not None else {}),
         }
 
@@ -94,7 +96,7 @@ class NotificationHistory:
             routes = []
             for route in row["routes"]:
                 public = {k: route[k] for k in ("status", "reason", "fallback", "for")}
-                public.update({k: route[k] for k in ("scope", "groups") if k in route})
+                public.update({k: route[k] for k in ("scope", "groups", "devices") if k in route})
                 if push := route.get("_push"):
                     public.update(
                         {

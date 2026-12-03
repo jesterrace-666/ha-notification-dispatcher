@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntries, ConfigEntry, ConfigEntryState
+from homeassistant.core import callback
 from test_notification_history import DispatcherFixture
 
 from custom_components.notification_dispatcher.config_flow import (
@@ -57,7 +58,7 @@ class PreferenceTests(DispatcherFixture, IsolatedAsyncioTestCase):
         self.profiles[0].update(weekday_window="07:30-16:00", dnd_window="22:00-06:00")
         mine = self.ws("linda")
         self.assertEqual(
-            set(mine), {"state", "revision", "settings", "quiet_window", "quiet_in_24h"}
+            set(mine), {"state", "revision", "settings", "quiet_window", "quiet_in_24h", "devices"}
         )
         self.assertEqual(
             set(mine["settings"]),
@@ -88,6 +89,71 @@ class PreferenceTests(DispatcherFixture, IsolatedAsyncioTestCase):
                 response["error"], {"preferences_changed", "profile_unavailable"}
             )
         self.assertEqual(self.ws("linda"), mine)
+
+    def install_devices(self):
+        mobile = {"notify": SimpleNamespace(registered_targets={}), "config_entries": {}}
+        self.hass.data["mobile_app"] = mobile
+        for svc, reg_id, user, label in [
+            ("linda", "phone", "linda", "iPhone"), ("mobile_app_tablet", "tablet", "linda", "iPad"),
+            ("johannes", "foreign", "johannes", "iPhone"), ("gone", "unavailable", "linda", "Gone"),
+        ]:
+            webhook = "secret_" + svc
+            mobile["notify"].registered_targets[svc] = webhook
+            mobile["config_entries"][webhook] = SimpleNamespace(
+                entry_id=reg_id, data={"user_id": user, "device_name": label, "os_name": "iOS"}
+            )
+        self.tablet = []
+        @callback
+        def receive(call):
+            self.tablet.append(dict(call.data))
+        self.hass.services.async_register("notify", "mobile_app_tablet", receive)
+        return mobile
+
+    def pick(self, snap, selected, **changes):
+        return self.ws("linda", COMMAND + "/update", revision=snap["revision"],
+                       settings={**snap["settings"], **changes},
+                       devices={"revision": snap["devices"]["revision"], "selected": selected})
+
+    async def test_private_choices_switch_actual_routing_and_keep_admin_destinations(self):
+        mobile = self.install_devices()
+        self.profiles[0]["notify_targets"].append("notify.persistent_notification")
+        before = self.ws("linda")
+        self.assertEqual({d["id"] for d in before["devices"]["options"]}, {"phone", "tablet"})
+        self.assertEqual(before["devices"]["selected"], ["phone"])
+        self.assertNotIn("secret_", str(before))
+        self.assertNotIn("notify.", str(before))
+        for bad in ([], ["foreign"], ["unavailable"], ["notify.linda"], ["tablet", "tablet"]):
+            self.assertEqual(self.pick(before, bad, only_when_home=True)["error"], "invalid_devices")
+        self.assertEqual(self.ws("linda"), before)
+        await self.send()
+        self.assertEqual(self.rows("linda")[0]["routes"][0]["devices"], ["iPhone"])
+        saved = self.pick(before, ["tablet"])
+        self.assertEqual(saved, self.ws("linda"))
+        self.assertEqual(saved["devices"]["selected"], ["tablet"])
+        profile = self.entry.options["profiles"][0]
+        self.assertEqual(profile["notify_targets"], ["notify.persistent_notification", "notify.mobile_app_tablet"])
+        await self.send()
+        self.assertEqual([len(self.pushes["linda"]),len(self.tablet)], [1,1])
+        self.assertEqual(self.rows("linda")[0]["routes"][0]["devices"], ["iPad"])
+        self.assertEqual(self.rows("linda")[1]["routes"][0]["devices"], ["iPhone"])
+        self.assertFalse(self.rows("johannes"))
+        reg = mobile["config_entries"]["secret_mobile_app_tablet"]
+        for user, reg_id in [("someone-else", "tablet"), ("linda", "replacement")]:
+            reg.data["user_id"], reg.entry_id = user, reg_id
+            self.assertEqual(self.ws("linda")["devices"]["selected"], [])
+            result = await self.send()
+            self.assertIn("recipient_changed", [s["reason"] for s in result["skipped"]])
+            self.assertEqual(len(self.tablet), 1)
+
+    async def test_stale_device_selection_is_rejected_without_reverting_admin_or_time_settings(self):
+        self.install_devices()
+        before = self.ws("linda")
+        self.profiles[0]["notify_targets"] = ["notify.mobile_app_tablet"]
+        self.assertEqual(self.pick(before, ["phone"], only_when_home=True)["error"], "preferences_changed")
+        self.assertFalse(self.entry.options["profiles"][0].get("only_when_home"))
+        saved = self.save("linda", before, only_when_home=True)
+        self.assertEqual(saved["devices"]["selected"], ["tablet"])
+        self.assertEqual(self.entry.options["profiles"][0]["notify_targets"], ["notify.mobile_app_tablet"])
 
     async def test_ownership_is_rechecked_and_ambiguous_or_writable_state_not_trusted(
         self,
