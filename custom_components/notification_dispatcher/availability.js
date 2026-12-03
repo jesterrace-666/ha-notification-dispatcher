@@ -7,6 +7,8 @@ const strings = {
     hours: "Zustellzeiten", always: "Rund um die Uhr", scheduled: "Wochenplan",
     full: "24 Stunden · 7 Tage", delivery: "Zustellung", locked: "Immer aktiv", criticalType: "Kritisch",
     heading:"Meine Erreichbarkeit", home: "Nur wenn zuhause", types: "Nachrichtentypen", pending: "Ungespeicherte Änderungen",
+    devices:"Meine Geräte", selected:"{n} von {total} ausgewählt", account:"Konto", deviceNote:"Nur für Push-Nachrichten. Deine Anwesenheit bleibt unverändert.",
+    noDevices:"Für dein HA-Konto ist keine Companion-App mit Push-Ziel verfügbar.", lastDevice:"Wähle zuerst ein anderes Gerät aus. Für kritische Meldungen muss ein Push-Ziel aktiv bleiben.",
     info: "Info", warning: "Warnung", reminder: "Erinnerung", live: "Live-Aktivitäten",
     critical: "Kritische Meldungen werden immer zugestellt.", quiet: "Gespeicherte Ruhezeit", clearQuiet: "Diese Ruhezeit aufheben",
     save: "Speichern", saving: "Wird gespeichert …", discard: "Verwerfen", reload: "Neu laden",
@@ -21,6 +23,8 @@ const strings = {
     hours: "Delivery hours", always: "Around the clock", scheduled: "Week plan",
     full: "24 hours · 7 days", delivery: "Delivery", locked: "Always on", criticalType: "Critical",
     heading:"My availability", home: "Only when home", types: "Notification types", pending: "Unsaved changes",
+    devices:"My devices", selected:"{n} of {total} selected", account:"Account", deviceNote:"Push notifications only. Your presence settings stay unchanged.",
+    noDevices:"No push-enabled Companion App is available for your HA account.", lastDevice:"Select another device first. Critical notifications need at least one push target.",
     info: "Info", warning: "Warning", reminder: "Reminder", live: "Live activities",
     critical: "Critical notifications are always delivered.", quiet: "Saved quiet hours", clearQuiet: "Remove these quiet hours",
     save: "Save", saving: "Saving …", discard: "Discard", reload: "Reload",
@@ -63,12 +67,15 @@ class DispatcherAvailability extends HTMLElement {
         .save-bar{justify-content:space-between;border-top:1px solid var(--nd-line);margin-top:24px;padding-top:14px;flex-wrap:wrap}
         #dirty,#feedback{font-size:13px;color:var(--nd-muted)}#dirty:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warning-color,#bd7a13);margin-right:6px}
         .actions{margin-left:auto}#feedback:empty{margin:0}#feedback.error{color:var(--nd-error)}
+        .devices{border-top:1px solid var(--nd-line);padding:16px 0}.devices .top{margin:0 0 8px;min-height:26px}
+        .device-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}.device{display:grid;grid-template-columns:24px minmax(0,1fr) 18px;gap:12px;align-items:center;padding:10px 12px;min-height:60px;border:1px solid var(--nd-line);border-radius:6px;cursor:pointer}
+        .device:has(:checked){background:var(--nd-tint);border-color:var(--nd-ink)}.device input{width:17px;height:17px;margin:0;accent-color:var(--nd-action)}.device strong,.device small{display:block;overflow-wrap:anywhere}.device small,.devices p,.devices output{color:var(--nd-muted);font-size:13px}.devices p{margin:8px 0 0}
         @media(max-width:720px){.columns{grid-template-columns:1fr;gap:22px}.delivery{border-left:0;padding-left:0;border-top:1px solid var(--nd-line);padding-top:16px}.delivery .top{margin-bottom:6px}}
         @media(max-width:380px){.mode span{padding:4px 7px;gap:4px}.save-bar{gap:8px}.mode{width:100%}.zone{font-size:11px}}
       </style>
       <form hidden>
         <h2 data-i="heading"></h2>
-        <fieldset id="editable"><div class="columns">
+        <fieldset id="editable"><section class="devices" aria-labelledby="devices-title"><div class="top"><h3 id="devices-title" data-i="devices"></h3><output id="device-count" aria-live="polite"></output></div><div class="device-list" role="group" aria-labelledby="devices-title"></div><p id="device-note" role="status"></p></section><div class="columns">
           <section aria-labelledby="hours-title"><div class="top"><h3 id="hours-title" data-i="hours"></h3><span class="zone">${glyph("earth")}<span id="zone"></span></span></div>
             <div class="mode" role="radiogroup" aria-labelledby="hours-title">
               <label><input type="radio" name="mode" id="scheduled"><span>${glyph("calendar-week-outline")}<b data-i="scheduled"></b></span></label>
@@ -90,8 +97,12 @@ class DispatcherAvailability extends HTMLElement {
       <p id="feedback" role="status" aria-live="polite"></p><button type="button" class="quiet-btn" id="reload" hidden data-i="reload"></button>`;
     this.$ = s => this.shadowRoot.querySelector(s);
     this.epoch = 0;
-    this.$("form").oninput = () => {
+    this.$("form").oninput = e => {
       if (!this.conflict) this.notice = "";
+      if (e.target.matches("[data-device]")) {
+        this.deviceWarning = !this.deviceIds().length;
+        if (this.deviceWarning) e.target.checked = true;
+      }
       this.paint();
     };
     this.$("form").onsubmit = e => { e.preventDefault(); this.save(); };
@@ -121,6 +132,8 @@ class DispatcherAvailability extends HTMLElement {
   reset() {
     ++this.epoch;
     this.base = null;
+    this.deviceWarning = false;
+    this.$(".device-list").replaceChildren();
     this.busy = this.saving = this.conflict = false;
     this.notice = "";
     this.$("form").reset();
@@ -147,6 +160,16 @@ class DispatcherAvailability extends HTMLElement {
   }
   fill(result, notice = "") {
     this.base = result;
+    this.deviceWarning = false;
+    this.$(".device-list").replaceChildren(...(result.devices?.options||[]).map(d => {
+      const label=document.createElement("label"), info=document.createElement("span"), name=document.createElement("strong"), sub=document.createElement("small"), input=document.createElement("input");
+      label.className="device";
+      label.innerHTML=glyph(/ipad|tablet/i.test(d.platform+" "+d.name)?"tablet":"cellphone");
+      name.textContent=d.name;info.append(name,sub);
+      input.type="checkbox";input.dataset.device=d.id;input.setAttribute("aria-label",d.name);
+      input.checked=result.devices.selected.includes(d.id);
+      label.append(info,input);return label;
+    }));
     this.notice = notice;
     const s = result.settings;
     this.$(s.always_notify ? "#always" : "#scheduled").checked = true;
@@ -175,8 +198,12 @@ class DispatcherAvailability extends HTMLElement {
     return result;
   }
   get dirty() {
-    return !!this.base && (this.clearQuiet || Object.entries(this.values()).some(([k, v]) =>
+    return !!this.base && (this.devicesDirty || this.clearQuiet || Object.entries(this.values()).some(([k, v]) =>
       k === "day_windows" ? !sameWeek(v, profileWeek(this.base.settings)) : JSON.stringify(v) !== JSON.stringify(this.base.settings[k])));
+  }
+  deviceIds() { return Array.from(this.shadowRoot.querySelectorAll("[data-device]:checked"),n=>n.dataset.device).sort(); }
+  get devicesDirty() {
+    return !!this.base?.devices && JSON.stringify(this.deviceIds())!==JSON.stringify([...this.base.devices.selected].sort());
   }
   get clearQuiet() { return !this.$("#quiet").hidden && this.$("#clear-quiet").checked; }
   async save() {
@@ -188,12 +215,13 @@ class DispatcherAvailability extends HTMLElement {
     this.paint();
     try {
       const result = await this._hass.callWS({ type: command + "/update", revision: this.base.revision,
+        ...(this.devicesDirty?{devices:{revision:this.base.devices.revision,selected:this.deviceIds()}}:{}),
         settings, ...(this.clearQuiet ? { clear_quiet_hours: true } : {}) });
       if (this.epoch === epoch) this.fill(result, "saved");
     } catch (e) {
       if (this.epoch !== epoch) return;
       if (e?.code === "profile_unavailable") { this.reset(); this.load(); return; }
-      this.conflict = e?.code === "preferences_changed";
+      this.conflict = ["preferences_changed","invalid_devices"].includes(e?.code);
       this.notice = this.conflict ? "conflict" : e?.code === "invalid_preferences" ? "invalid" : "saveError";
     } finally {
       if (this.epoch === epoch) { this.saving = false; this.paint(); }
@@ -204,6 +232,15 @@ class DispatcherAvailability extends HTMLElement {
     for (const node of this.shadowRoot.querySelectorAll("[data-i]")) node.textContent = w[node.dataset.i];
     this.$("form").hidden = !this.base;
     this.$("#editable").disabled = this.saving || this.conflict;
+    const devices=this.base?.devices;
+    this.$(".devices").hidden=!devices;
+    if(devices) {
+      const total=devices.options.length;
+      this.$("#device-count").textContent=total?w.selected.replace("{n}",this.deviceIds().length).replace("{total}",total):"";
+      this.$("#device-note").textContent=!total?w.noDevices:this.deviceWarning?w.lastDevice:w.deviceNote;
+      const account=this._hass?.user?.name;
+      for (const n of this.shadowRoot.querySelectorAll(".device small")) n.textContent=account?"Companion-App · "+w.account+" "+account:"Companion-App";
+    }
     const always = this.$("#always").checked;
     this.$("#schedule").hidden = always;
     this.$("#schedule").disabled = this.saving || this.conflict || always;

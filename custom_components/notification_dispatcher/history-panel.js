@@ -6,6 +6,7 @@ const words = {
   de: {
     title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
     scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
+    handedTo:"Übergeben an",
     confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.", handed:"Übergeben",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
@@ -38,6 +39,7 @@ const words = {
   en: {
     title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
     scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
+    handedTo:"Handed off to",
     confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.", handed:"Handed off",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
@@ -90,6 +92,10 @@ class NotificationDispatcherHistory extends HTMLElement {
         .empty{color:var(--nd-muted);padding:20px 10px}.private{color:var(--nd-muted);display:flex;align-items:center;gap:6px;margin:12px 0;font-size:12px}.private ha-icon{--mdc-icon-size:15px}
         #action-note{color:var(--nd-ink);font-size:14px}#action-note:empty{display:none}
         @media(max-width:600px){.inner,main{padding-inline:14px}.toolbar{padding-inline:6px}.identity{display:none}main{padding-top:16px}.tabs{gap:12px}}
+        :host{container-type:inline-size}
+        main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){width:100%;max-width:1440px;padding-inline:36px}
+        @container(max-width:680px){main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){padding-inline:16px}}
+        @container(max-width:400px){main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){padding-inline:12px}}
         ${timelineStyle}
       </style>
       <header><div class="toolbar"><ha-menu-button></ha-menu-button><img class="brand" width="31" height="31" alt="" src="${new URL("./icon.png", import.meta.url).href}"><h1></h1>

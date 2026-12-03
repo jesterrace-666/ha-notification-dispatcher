@@ -29,6 +29,8 @@ Built-in groups:
 
 **Pulse 2.1:** Open the **Dispatcher** sidebar panel and select **My availability**. Edit one day or several together using the weekly picker, choose precise times or an all-day window, or switch to 24/7. Existing schedules and sidebar bookmarks continue to work. Personal preferences take effect on save without administrator access or a restart.
 
+**Pulse 2.2:** Choose your push-enabled Companion apps under **Dispatcher → My availability → My devices**. Only devices registered to your HA account are listed. Saved selections update the same dispatcher profile that administrators manage, without changing presence tracking or other admin-configured destinations. History has more space and shows which of your devices HA handed each new notification to.
+
 Release highlight:
 
 - `v1.2.0 Herald`: adds built-in fallback-group based rerouting for skipped recipients.

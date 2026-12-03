@@ -8,9 +8,9 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_NOTIFY_TARGETS, CONF_PERSON_ENTITY_ID
+from .const import CONF_DEVICE_BINDINGS, CONF_NOTIFY_TARGETS, CONF_PERSON_ENTITY_ID
 
-TO_REDACT = [CONF_NOTIFY_TARGETS, CONF_PERSON_ENTITY_ID]
+TO_REDACT = [CONF_NOTIFY_TARGETS, CONF_PERSON_ENTITY_ID, CONF_DEVICE_BINDINGS]
 
 
 async def async_get_config_entry_diagnostics(
