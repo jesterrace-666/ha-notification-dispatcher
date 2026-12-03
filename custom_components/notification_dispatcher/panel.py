@@ -15,7 +15,9 @@ from .preferences import websocket_preferences, websocket_update_preferences
 
 PANEL_PATH = "notification-verlauf"
 PANEL_NAME = "notification-dispatcher-history"
-ASSET_URL = "/notification_dispatcher_static/history.js"
+# Version the whole module graph: sibling imports resolve in the same directory.
+ASSET_ROOT = "/notification_dispatcher_static/activity-v1"
+ASSET_URL = f"{ASSET_ROOT}/history.js"
 
 
 async def async_setup_panel_api(hass: HomeAssistant) -> None:
@@ -26,27 +28,27 @@ async def async_setup_panel_api(hass: HomeAssistant) -> None:
                 ASSET_URL, str(Path(__file__).with_name("history-panel.js")), False
             ),
             StaticPathConfig(
-                "/notification_dispatcher_static/availability.js",
+                f"{ASSET_ROOT}/availability.js",
                 str(Path(__file__).with_name("availability.js")),
                 False,
             ),
             StaticPathConfig(
-                "/notification_dispatcher_static/panel-ui.js",
+                f"{ASSET_ROOT}/panel-ui.js",
                 str(Path(__file__).with_name("panel-ui.js")),
                 False,
             ),
             StaticPathConfig(
-                "/notification_dispatcher_static/timeline.js",
+                f"{ASSET_ROOT}/timeline.js",
                 str(Path(__file__).with_name("timeline.js")),
                 False,
             ),
             StaticPathConfig(
-                "/notification_dispatcher_static/week-picker.js",
+                f"{ASSET_ROOT}/week-picker.js",
                 str(Path(__file__).with_name("week-picker.js")),
                 False,
             ),
             StaticPathConfig(
-                "/notification_dispatcher_static/icon.png",
+                f"{ASSET_ROOT}/icon.png",
                 str(Path(__file__).with_name("brand") / "icon.png"),
                 True,
             ),
