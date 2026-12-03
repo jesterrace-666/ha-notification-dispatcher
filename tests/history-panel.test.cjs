@@ -176,7 +176,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       }};
     },layout==="desktop"?200:0);
     const pins=page.locator(".moment");
-    await pins.first().focus();
+    await pins.first().waitFor();
     const geometry=await page.locator(".ledger").evaluate(l=>{
       const host=l.getRootNode().host, bounds=n=>n.getBoundingClientRect(), rect=bounds(l);
       const article=l.querySelector("article"),badge=bounds(article.querySelector(".badge")), time=bounds(article.querySelector("time"));
@@ -192,6 +192,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.ok(geometry.edge<2 && geometry.dayEdge<2 && geometry.align<2 && geometry.gap>=6 && geometry.timeGap>=6, JSON.stringify(geometry));
     assert.ok(geometry.hasIcon && geometry.bodyMatches && geometry.overflow<=1 && geometry.outerScroll<=1 && geometry.fills<2, JSON.stringify(geometry));
     if(process.env.ACTIVITY_SCREENSHOTS) await page.screenshot({path:path.join(process.env.ACTIVITY_SCREENSHOTS,"aktivitaet-"+layout+".png"),clip:await page.locator("notification-dispatcher-history").boundingBox()});
+    await pins.first().focus();
     await pins.first().press("End");
     assert.equal(await pins.last().getAttribute("aria-current"),"true");
     const pos=await page.locator(".ledger").evaluate(l=>l.scrollTop);
