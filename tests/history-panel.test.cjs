@@ -62,6 +62,7 @@ async function shot(page, name) {
 for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 700]]) {
   test(layout + ": scoped history, filters, refresh and account switch", async (t) => {
     const page = await openPanel(t, width, height);
+    await page.clock.setFixedTime(new Date("2026-11-22T23:15:00Z"));
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.evaluate(async () => {
@@ -69,7 +70,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       const panel = document.createElement("notification-dispatcher-history");
       document.body.append(panel);
       const make = (title, status, rest) => ({
-        timestamp: "2026-11-22T18:42:00+00:00", type: "info", title,
+        timestamp: "2026-11-22T23:03:41+00:00", type: "info", title,
         message: "Hohe Luftfeuchtigkeit im Büro.",
         routes: [{ status, reason: null, fallback: null, for: [], ...rest }],
       });
@@ -99,15 +100,8 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await page.locator(".moment").nth(1).click();
     await page.getByText("Gelesen", { exact: true }).waitFor();
     await page.getByText("Übergeben an: JMI iPhone Duo", {exact:true}).waitFor();
-    const margins = await page.locator(".ledger").evaluate(l => {
-      const bounds = l.getBoundingClientRect();
-      const left = l.querySelector(".moment").getBoundingClientRect().left - bounds.left;
-      const right = bounds.right - l.querySelector(".summary>ha-icon:last-child").getBoundingClientRect().right;
-      return {left, right, width:bounds.width};
-    });
-    assert.ok(margins.left >= (layout==="desktop"?30:12), JSON.stringify(margins));
-    assert.ok(margins.right >= (layout==="desktop"?39:15), JSON.stringify(margins));
-    if(layout==="desktop") assert.ok(margins.width > 1020, JSON.stringify(margins));
+    await page.getByRole("heading",{name:"Heute · 23. November 2026"}).waitFor();
+    assert.equal(await page.locator(".moment time").first().innerText(),"00:03:41");
     await page.locator(".moment").nth(2).click();
     await page.getByText("Erneut erinnern um 20:12", { exact: true }).waitFor();
     assert.ok(await page.locator(".outcome").filter({hasText:"FB: @Mara · Übergeben"}).isVisible());
@@ -131,11 +125,12 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await page.getByRole("button", { name: "Aktualisieren" }).click();
     await page.getByText("<b>Nur Text</b>", { exact: true }).waitFor();
     assert.equal(await page.locator("article b").count(), 0);
-    assert.ok(await page.evaluate(() => {
+    assert.deepEqual(await page.evaluate(() => {
       const limit = innerWidth;
       return [...panel.shadowRoot.querySelectorAll("article, strong, p, time, select")]
-        .every(n => n.getBoundingClientRect().right <= limit + 1 && n.scrollWidth <= n.clientWidth + 1);
-    }));
+        .filter(n => n.getBoundingClientRect().right > limit + 1 || n.scrollWidth > n.clientWidth + 1)
+        .map(n=>[n.tagName,n.className,n.scrollWidth,n.clientWidth,n.getBoundingClientRect().right,limit]);
+    }),[]);
     assert.ok(await page.evaluate(() => {
       panel.hass = session("johannes", () => new Promise(resolve => { window.late = resolve; }));
       return !panel.shadowRoot.textContent.includes("<b>Nur Text</b>");
@@ -153,18 +148,50 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
 
   test(layout + ": scrollable timeline, keyboard and confirmed message actions", async t => {
     const page = await openPanel(t, width, height);
-    await page.evaluate(() => {
-      const p=document.createElement("notification-dispatcher-history");document.body.append(p);
+    await darkTheme(page,true);
+    await page.evaluate(sidebar => {
+      const shell=document.createElement("div"); document.body.append(shell);
+      shell.style.cssText="height:100%;margin-left:"+sidebar+"px";
+      const p=document.createElement("notification-dispatcher-history");shell.append(p);
       const action={id:"opaque-key",title:"Garagentor schließen"};
       window.issued=[];
       const rows=Array.from({length:36},(_,i)=>({id:"row-"+i,timestamp:new Date(Date.UTC(2026,10,30,10-i)).toISOString(),
         type:"warning",title:"Garage "+i,message:"Tor noch offen",routes:[{for:[],status:"sent",actions:i===0?[action]:[]}]}));
+      Object.assign(rows[0],{title:"Garagentor noch offen",message:"Das Tor ist seit 15 Minuten geöffnet."});
+      const examples=[
+        ["reminder","Daily Briefing","Bewölkt, 3 °C. Dein erster Termin beginnt um 09:00 Uhr.","personal"],
+        ["info","Schlafzimmer lüften","CO₂ seit 10 Minuten erhöht. Aktuell 1022 ppm.","all"],
+        ["info","Home Assistant wieder online","Der Neustart ist abgeschlossen.","personal"],
+        ["live","Geschirrspüler","Das Programm läuft. Noch 35 Minuten.","group"],
+        ["info","Updates abgeschlossen","Zwei Updates installiert. Keine Probleme.","all"]
+      ];
+      rows.forEach((row,i)=>{
+        if(i){const [type,title,message,scope]=examples[(i-1)%examples.length];
+          Object.assign(row,{type,title,message});row.routes[0].scope=scope;
+        }else row.routes[0].scope="personal";
+      });
       p.hass={user:{id:"u",name:"Johannes"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>{
         if(m.type==="notification_dispatcher/history")return structuredClone(rows);
         window.issued.push(m);rows[0].routes[0].actions=[];rows[0].routes[0].action_requested=action.title;
       }};
-    });
+    },layout==="desktop"?200:0);
     const pins=page.locator(".moment");
+    await pins.first().waitFor();
+    const geometry=await page.locator(".ledger").evaluate(l=>{
+      const host=l.getRootNode().host, bounds=n=>n.getBoundingClientRect(), rect=bounds(l);
+      const article=l.querySelector("article"),badge=bounds(article.querySelector(".badge")), time=bounds(article.querySelector("time"));
+      const axis=bounds(article).x+parseFloat(getComputedStyle(article,"::before").left)+1;
+      const head=bounds(l.querySelector("h3")),text=bounds(article.querySelector("strong")),outer=bounds(host.parentNode);
+      const icon=article.querySelector(".badge ha-icon");
+      return {edge:Math.abs(rect.left-outer.left)+Math.abs(rect.right-outer.right),dayEdge:Math.abs(head.left-rect.left),
+        align:Math.abs((badge.left+badge.right)/2-axis),timeGap:badge.left-time.right,
+        gap:text.left-badge.right,hasIcon:!!icon?.shadowRoot?.querySelector("path"),overflow:l.scrollWidth-l.clientWidth,
+        bodyMatches:getComputedStyle(l).backgroundColor===getComputedStyle(host).backgroundColor,
+        outerScroll:host.scrollHeight-host.clientHeight, fills:Math.abs(bounds(host.shadowRoot.querySelector(".private")).top-rect.bottom)};
+    });
+    assert.ok(geometry.edge<2 && geometry.dayEdge<2 && geometry.align<2 && geometry.gap>=6 && geometry.timeGap>=6, JSON.stringify(geometry));
+    assert.ok(geometry.hasIcon && geometry.bodyMatches && geometry.overflow<=1 && geometry.outerScroll<=1 && geometry.fills<2, JSON.stringify(geometry));
+    if(process.env.ACTIVITY_SCREENSHOTS) await page.screenshot({path:path.join(process.env.ACTIVITY_SCREENSHOTS,"aktivitaet-"+layout+".png"),clip:await page.locator("notification-dispatcher-history").boundingBox()});
     await pins.first().focus();
     await pins.first().press("End");
     assert.equal(await pins.last().getAttribute("aria-current"),"true");

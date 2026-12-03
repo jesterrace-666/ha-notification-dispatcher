@@ -6,7 +6,7 @@ const words = {
   de: {
     title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
     scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
-    handedTo:"Übergeben an",
+    handedTo:"Übergeben an", today:"Heute",
     confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.", handed:"Übergeben",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
@@ -39,7 +39,7 @@ const words = {
   en: {
     title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
     scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
-    handedTo:"Handed off to",
+    handedTo:"Handed off to", today:"Today",
     confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.", handed:"Handed off",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
@@ -79,7 +79,7 @@ class NotificationDispatcherHistory extends HTMLElement {
         ${controls}
         header{position:sticky;top:0;z-index:2;background:var(--nd-surface);border-bottom:1px solid var(--nd-line)}.toolbar{display:flex;align-items:center;min-height:58px;padding:5px 18px;gap:10px}
         .brand{width:31px;height:31px;border-radius:7px;display:block}h1{font-size:20px;font-weight:600;line-height:1.2;margin:0;flex:1;overflow-wrap:anywhere}
-        .band{background:var(--nd-surface);border-bottom:1px solid var(--nd-line)}.inner,main{width:min(100%,1016px);margin-inline:auto;padding-inline:26px}
+        .band{background:var(--nd-surface);border-bottom:1px solid var(--nd-line)}.inner,main{width:100%;margin-inline:auto;padding-inline:26px}
         .tabs{display:flex;gap:16px}.tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:47px;padding:4px 5px;border-bottom:3px solid transparent;font-size:14px;font-weight:600;color:var(--nd-muted)}
         .tabs button ha-icon{--mdc-icon-size:18px}.tabs button[aria-selected=true]{color:var(--nd-ink);border-color:var(--nd-ink)}
         main{padding-top:26px;padding-bottom:40px}.feed-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
@@ -88,14 +88,19 @@ class NotificationDispatcherHistory extends HTMLElement {
         .filter select{appearance:none;max-width:100%;min-height:38px;padding:5px 30px 5px 34px;color:var(--nd-text);background:var(--nd-surface);border:1px solid var(--nd-border);border-radius:6px;font-size:14px}
         .filter ha-icon{pointer-events:none;position:absolute;left:9px;--mdc-icon-size:17px}.filter ha-icon:last-child{left:auto;right:7px}
         .identity{display:flex;align-items:center;color:var(--nd-muted);gap:7px;min-width:0;font-size:13px}.identity span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14ch}
-        .feed-title{display:grid;gap:2px}.feed-head{margin-bottom:12px}.inner,main{max-width:920px}.tabs{gap:22px}
+        .inner,main{max-width:920px}.tabs{gap:22px}
         .empty{color:var(--nd-muted);padding:20px 10px}.private{color:var(--nd-muted);display:flex;align-items:center;gap:6px;margin:12px 0;font-size:12px}.private ha-icon{--mdc-icon-size:15px}
         #action-note{color:var(--nd-ink);font-size:14px}#action-note:empty{display:none}
         @media(max-width:600px){.inner,main{padding-inline:14px}.toolbar{padding-inline:6px}.identity{display:none}main{padding-top:16px}.tabs{gap:12px}}
         :host{container-type:inline-size}
-        main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){width:100%;max-width:1440px;padding-inline:36px}
-        @container(max-width:680px){main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){padding-inline:16px}}
-        @container(max-width:400px){main:has(#history:not([hidden])),.inner:has(#tab-history[aria-selected=true]){padding-inline:12px}}
+        :host([data-view="history"]){display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
+        :host([data-view="history"]) .tabs{max-width:none;padding-inline:20px}
+        :host([data-view="history"]) main{max-width:none;min-height:0;padding:0}
+        #history{height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+        .feed-head{margin:0;padding:8px 20px;min-height:52px;border-bottom:1px solid var(--nd-line)}
+        .feed-title h2{font-size:16px}.private{margin:0;padding:5px 20px;border-top:1px solid var(--nd-line)}
+        #action-note{margin:0;padding:4px 20px}
+        @container(max-width:680px){:host([data-view="history"]) .tabs,.feed-head,.private{padding-inline:12px}.feed-title{gap:2px 8px}.feed-head{gap:6px}.feed-title h2{font-size:15px}}
         ${timelineStyle}
       </style>
       <header><div class="toolbar"><ha-menu-button></ha-menu-button><img class="brand" width="31" height="31" alt="" src="${new URL("./icon.png", import.meta.url).href}"><h1></h1>
@@ -204,6 +209,7 @@ class NotificationDispatcherHistory extends HTMLElement {
     }
   }
   render() {
+    this.dataset.view = this.view;
     const locale = this._hass?.language || "de";
     const w = locale.startsWith("de") ? words.de : words.en;
     const zone = this._hass?.config?.time_zone;
