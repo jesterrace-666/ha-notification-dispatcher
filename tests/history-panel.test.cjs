@@ -127,26 +127,22 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       window.panel = panel;
       panel.hass = session("linda", async () => items);
     });
-    await page.locator(".moment").first().click();
     await page.getByText("An Fallback weitergeleitet", { exact: true }).waitFor();
     await page.getByRole("heading", {name:"Dispatcher",exact:true}).waitFor();
     assert.ok(await page.locator(".brand ha-icon").evaluate(icon => !!icon.shadowRoot.querySelector("path")));
     assert.equal(await page.locator("article").count(), 4);
-    await page.locator(".moment").nth(1).click();
+    assert.equal(await page.locator("article [aria-expanded],article .summary").count(),0);
     await page.getByText("Gelesen", { exact: true }).waitFor();
-    await page.getByText("Gesendet an: JMI iPhone Duo", {exact:true}).waitFor();
+    await page.getByText("JMI iPhone Duo", {exact:true}).waitFor();
     await page.getByRole("heading",{name:"Heute · 23. November 2026"}).waitFor();
-    assert.equal(await page.locator(".moment time").first().innerText(),"00:03:41");
-    await page.locator(".moment").nth(2).click();
+    assert.equal(await page.locator("article time").first().innerText(),"00:03:41");
     await page.getByText("Erneut erinnern um 20:12", { exact: true }).waitFor();
     assert.ok(await page.getByText("FB: @Mara",{exact:true}).isVisible());
-    assert.equal(await page.locator("article").nth(1).locator(".outcome").innerText(),"Gesendet");
+    assert.equal(await page.locator("article").nth(1).locator(".outcome").innerText(),"Gelesen");
     const filter = page.getByRole("combobox", { name: "Status" });
     await filter.selectOption("problems");
     assert.equal(await page.locator("article").count(), 2);
-    await page.locator(".moment").last().click();
     await page.getByText("Erinnerung nicht zugestellt · Nicht stören: Ruhezeit aktiv", { exact: true }).waitFor();
-    await page.locator(".moment").first().click();
     await page.getByText("keine Anwesenheit erkannt", { exact: false }).waitFor();
     await filter.selectOption("forwarded");
     assert.equal(await page.locator("article").count(), 2);
@@ -163,7 +159,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.equal(await page.locator("article b").count(), 0);
     assert.deepEqual(await page.evaluate(() => {
       const limit = innerWidth;
-      return [...panel.shadowRoot.querySelectorAll("article, strong, p, time, select")]
+      return [...panel.shadowRoot.querySelectorAll("article, h4, p, time, select, .attribute, .attribute span")]
         .filter(n => n.getBoundingClientRect().right > limit + 1 || n.scrollWidth > n.clientWidth + 1)
         .map(n=>[n.tagName,n.className,n.scrollWidth,n.clientWidth,n.getBoundingClientRect().right,limit]);
     }),[]);
@@ -206,6 +202,10 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
           Object.assign(row,{type,title,message});row.routes[0].scope=scope;
         }else row.routes[0].scope="personal";
       });
+      rows[0].routes[0].devices=["JMI iPhone Duo"];
+      rows[1].routes[0].devices=["JMI iPhone Duo","JMI iPad mini"];
+      rows[2].routes[0].status="blocked";rows[2].routes[0].reason="person_not_home";rows[2].routes[0].fallback="empty";
+      rows[4].routes[0].progress=74;rows[4].routes[0].remaining=2100;
       p.hass={user:{id:"u",name:"Johannes"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>{
         if(m.type==="notification_dispatcher/history")return structuredClone(rows);
         window.issued.push(m);rows[0].routes[0].actions=[];rows[0].routes[0].action_requested=action.title;
@@ -214,16 +214,16 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     const pins=page.locator(".moment");
     await pins.first().waitFor();
     for (const [label,icon] of [["Persönlich","account-outline"],["Mehrere","account-multiple-outline"],["Gruppe","account-group-outline"],["Alle","earth"]])
-      assert.equal(await page.locator('.audience[aria-label="'+label+'"] ha-icon').first().getAttribute("icon"),"mdi:"+icon);
+      assert.equal(await page.locator('.audience[title="'+label+'"] ha-icon').first().getAttribute("icon"),"mdi:"+icon);
     assert.equal(await page.locator('.moment[title="Live"] .badge ha-icon').first().getAttribute("icon"),"mdi:pulse");
     const geometry=await page.locator(".ledger").evaluate(l=>{
       const host=l.getRootNode().host, bounds=n=>n.getBoundingClientRect(), rect=bounds(l);
       const article=l.querySelector("article"),badge=bounds(article.querySelector(".badge")), time=bounds(article.querySelector("time"));
       const axis=bounds(article).x+parseFloat(getComputedStyle(article,"::before").left)+1;
-      const head=bounds(l.querySelector("h3")),text=bounds(article.querySelector("strong")),outer=bounds(host.parentNode);
+      const head=bounds(l.querySelector("h3")),text=bounds(article.querySelector("h4")),outer=bounds(host.parentNode);
       const icon=article.querySelector(".badge ha-icon");
       return {edge:Math.abs(rect.left-outer.left)+Math.abs(rect.right-outer.right),dayEdge:Math.abs(head.left-rect.left),
-        align:Math.abs((badge.left+badge.right)/2-axis),timeGap:badge.left-time.right,
+        align:Math.abs((badge.left+badge.right)/2-axis),timeGap:Math.max(badge.left-time.right,time.left-badge.right),
         gap:text.left-badge.right,hasIcon:!!icon?.shadowRoot?.querySelector("path"),overflow:l.scrollWidth-l.clientWidth,
         bodyMatches:getComputedStyle(l).backgroundColor===getComputedStyle(host).backgroundColor,
         outerScroll:host.scrollHeight-host.clientHeight, fills:Math.abs(bounds(host.shadowRoot.querySelector(".private")).top-rect.bottom)};
@@ -231,6 +231,13 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     assert.ok(geometry.edge<2 && geometry.dayEdge<2 && geometry.align<2 && geometry.gap>=6 && geometry.timeGap>=6, JSON.stringify(geometry));
     assert.ok(geometry.hasIcon && geometry.bodyMatches && geometry.overflow<=1 && geometry.outerScroll<=1 && geometry.fills<2, JSON.stringify(geometry));
     if(process.env.ACTIVITY_SCREENSHOTS) await page.screenshot({path:path.join(process.env.ACTIVITY_SCREENSHOTS,"aktivitaet-"+layout+".png"),clip:await page.locator("notification-dispatcher-history").boundingBox()});
+    const filter=page.getByRole("combobox",{name:"Status"});
+    await filter.selectOption("live");
+    assert.ok((await page.locator("article").count())>1);
+    assert.equal(await page.locator("progress").count(),1);
+    assert.equal(await page.getByRole("progressbar",{name:"Fortschritt"}).getAttribute("value"),"74");
+    await page.getByText("Ende ca. 07:35",{exact:true}).waitFor();
+    await filter.selectOption("all");
     await pins.first().focus();
     await pins.first().press("End");
     assert.equal(await pins.last().getAttribute("aria-current"),"true");

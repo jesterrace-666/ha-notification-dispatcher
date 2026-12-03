@@ -74,6 +74,9 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
                 "progress_bar_color": "#FAFAFA",
             },
         )
+        route = self.rows("linda")[0]["routes"][0]
+        self.assertEqual((route["progress"], route["remaining"]), (35, 720))
+        self.assertNotIn("url", route)
         await self.live(message="Schleudern", live_progress=100)
         self.assertEqual(self.phones["linda"][1]["title"], "👤 Büro")
         updated = self.phones["linda"][1]["data"]
@@ -85,6 +88,9 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertEqual(len(self.rows("linda")), 1)
         self.assertEqual(self.rows("linda")[0]["message"], "Schleudern")
         self.assertEqual(self.rows("linda")[0]["type"], "live")
+        route = self.rows("linda")[0]["routes"][0]
+        self.assertEqual(route["progress"], 100)
+        self.assertNotIn("remaining", route)
         self.assertFalse(list(self.dispatcher.history.receipts()))
         self.assertFalse(self.rows("mara"))
         self.assertFalse(self.bell)
@@ -92,7 +98,7 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
     async def test_filters_fallback_group_edits_restart_and_silent_end(self):
         linda, johannes, _ = self.profiles
         linda["only_when_home"] = True
-        await self.live(message="Nur für Vertretung")
+        await self.live(message="Nur für Vertretung", live_progress=0, live_remaining={"minutes": 10})
         tag = self.phones["johannes"][-1]["data"]["tag"]
         self.assertEqual(self.phones["johannes"][-1]["title"], "↪️ Büro")
         self.assertEqual(
@@ -100,6 +106,8 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         )
         self.assertFalse(self.phones["linda"])
         self.assertEqual(self.rows("linda")[0]["routes"][0]["fallback"], "sent")
+        self.assertNotIn("remaining", self.rows("linda")[0]["routes"][0])
+        self.assertEqual(self.rows("johannes")[0]["routes"][0]["progress"], 0)
         self.hass.states.async_set("person.linda", "home")
         await self.live(message="Wieder zuhause")
         self.assertEqual(self.phones["linda"][0]["data"]["tag"], tag)

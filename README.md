@@ -37,7 +37,7 @@ Die Action erwartet im Kern:
 
 ## Dispatcher
 
-**2.1.0 Pulse:** Der persönliche Verlauf folgt der Aktivitätenansicht von Home Assistant. Die neuesten Nachrichten stehen oben. Links führen Uhrzeiten und Zeitpunkte zu den Zustelldetails; mit den Pfeiltasten wechselst du zwischen Meldungen. Tagesgruppen und Uhrzeiten verwenden die Home-Assistant-Zeitzone.
+**2.3.0 Pulse:** Im persönlichen Verlauf steht jede Nachricht vollständig in der Zeitachse. Empfänger, bekannte Geräte, Status, gegebenenfalls Sperrgrund und Fallback sowie verfügbare Aktionen sind ohne Aufklappen sichtbar. Über die Zeitachse kannst du mit den Pfeiltasten zwischen Meldungen wechseln. Tagesgruppen und Uhrzeiten verwenden die Home-Assistant-Zeitzone.
 
 Seit **2.2.1 Pulse** nutzt die Zeitleiste die volle Panelbreite und die verfügbare Höhe. Das Datum bleibt beim Scrollen sichtbar. Uhrzeiten mit Sekunden und Nachrichtensymbole stehen links, Nachricht, Zustellstatus und Aktionen rechts. Filter und Geräteauswahl bleiben unverändert.
 
@@ -60,7 +60,7 @@ Wähle Anfang und Ende minutengenau oder **Ganztägig**. Ein Fenster Montag 22:0
 
 **2.2.0 Pulse: Meine Geräte.** Unter **Dispatcher → Meine Erreichbarkeit → Meine Geräte** stehen die pushfähigen Companion-Apps, die mit deinem HA-Konto registriert sind. Hake zum Beispiel zuerst dein iPad an und dann dein iPhone ab. Erst **Speichern** ändert die Push-Ziele deines Dispatcher-Profils, auch in der Admin-Ansicht. Neue Geräte sind nicht automatisch ausgewählt. Mindestens ein eigenes Push-Ziel muss bei einer Geräteänderung ausgewählt bleiben. Andere vom Admin konfigurierte Ziele bleiben erhalten; die Anwesenheitstracker deiner HA-Person werden nicht verändert.
 
-Der Verlauf übernimmt die Farben des aktiven HA-Themes. Das Symbol auf der Zeitachse kennzeichnet den Typ (Puls für Live). Rechts stehen Symbole für persönlich, mehrere, Gruppe oder alle; die Bezeichnung erscheint im Tooltip und in den aufklappbaren Details. **Gesendet** bedeutet, dass HA den Versandauftrag ausgeführt hat, nicht, dass die Nachricht auf dem Display erschien. **Gelesen** erscheint nur nach einer Lesemarkierung. Unter **Gesendet an** stehen bei neuen Nachrichten die damaligen Namen deiner erkannten Companion-Geräte.
+Der Verlauf übernimmt die Farben des aktiven HA-Themes. Das Symbol auf der Zeitachse kennzeichnet den Typ (Puls für Live). **Gesendet** bedeutet, dass HA den Versandauftrag ausgeführt hat, nicht, dass die Nachricht auf dem Display erschien. **Gelesen** erscheint nur nach einer Lesemarkierung. Der Filter **Live** zeigt die letzten persönlichen Live-Updates. Bei neuen Updates mit `live_progress` bzw. `live_remaining` erscheinen der übermittelte Fortschritt bzw. die zum Versandzeitpunkt erwartete Endzeit. Ältere Nachrichten bleiben lesbar.
 
 Vorschau mit Beispieldaten: [Wochenplan auf dem Desktop](docs/wochenplan.png) · [Tages- und Uhrzeitpicker auf dem Smartphone](docs/tagespicker.png).
 
