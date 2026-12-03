@@ -74,6 +74,8 @@ class DispatchNote:
     message: str
     id: str = field(default_factory=lambda: uuid4().hex)
     allow_panel_actions: bool = False
+    progress: int | None = None
+    remaining: int | None = None
 
 
 class NotificationHistory:
@@ -96,7 +98,7 @@ class NotificationHistory:
             routes = []
             for route in row["routes"]:
                 public = {k: route[k] for k in ("status", "reason", "fallback", "for")}
-                public.update({k: route[k] for k in ("scope", "groups", "devices") if k in route})
+                public.update({k: route[k] for k in ("scope", "groups", "devices", "progress", "remaining") if k in route})
                 if push := route.get("_push"):
                     public.update(
                         {
@@ -137,7 +139,13 @@ class NotificationHistory:
         by_owner: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for route in rows:
             if route.owner:
-                by_owner[route.owner].append(route.private_result())
+                result = route.private_result()
+                if note.kind == TYPE_LIVE and route.devices:
+                    if note.progress is not None:
+                        result["progress"] = note.progress
+                    if note.remaining is not None:
+                        result["remaining"] = note.remaining
+                by_owner[route.owner].append(result)
         for owner, routes in by_owner.items():
             items = self._rows.setdefault(owner, [])
             entry = next((item for item in items if item.get("_id") == note.id), None)

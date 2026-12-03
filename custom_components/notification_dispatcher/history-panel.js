@@ -4,14 +4,15 @@ import { Timeline, timelineStyle } from "./timeline.js";
 
 const words = {
   de: {
-    title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
+    title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein Verlauf",
     scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
     handedTo:"Gesendet an", today:"Heute", sentHint:"Home Assistant hat den Versandauftrag ausgeführt. Das ist keine Lesebestätigung.",
     confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.",
     one: "Nachricht", many: "Nachrichten", day_disabled: "Dieser Tag ist im Wochenplan frei",
     outside_day_window: "Außerhalb des persönlichen Zeitfensters",
     history: "Verlauf", availability: "Meine Erreichbarkeit",
-    all: "Alle Vorgänge", problems: "Nicht zugestellt", forwarded: "Fallback",
+    all: "Alle Vorgänge", problems: "Versandprobleme", forwarded: "Fallback", yesterday:"Gestern",
+    progress:"Fortschritt", complete:"abgeschlossen", expectedEnd:"Ende ca.",
     loading: "Verlauf wird geladen …", empty: "Noch keine Nachrichten für dich.",
     noMatch: "Keine passenden Nachrichten.", error: "Verlauf konnte nicht geladen werden.",
     info: "Info", warning: "Warnung", critical: "Kritisch", reminder: "Erinnerung", live: "Live",
@@ -27,7 +28,7 @@ const words = {
     no_notify_targets: "Kein Benachrichtigungsziel hinterlegt",
     invalid_notify_target: "Ungültiges Benachrichtigungsziel", notify_failed: "Fehler beim Notify-Aufruf",
     fb_sent: "An Fallback weitergeleitet", fb_partial: "Teilweise an Fallback weitergeleitet",
-    fb_already_sent: "Bereits direkt an Fallback übergeben", fb_empty: "Kein anderer Fallback-Empfänger",
+    fb_already_sent: "Vertretung bereits direkt benachrichtigt", fb_empty: "Keine Vertretung verfügbar",
     fb_failed: "Fallback-Versand fehlgeschlagen", fb_not_attempted: "Fallback nicht ausgeführt",
     fb_none: "Kein Fallback", untitled: "Ohne Titel",
     fb_blocked: "Kein Fallback-Empfänger war erreichbar", read: "Gelesen",
@@ -37,14 +38,15 @@ const words = {
     invalid_profile: "Empfängerregeln ungültig",
   },
   en: {
-    title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
+    title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Your history only",
     scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
     handedTo:"Sent to", today:"Today", sentHint:"Home Assistant completed the send request. This is not a read receipt.",
     confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.",
     one: "notification", many: "notifications", day_disabled: "Delivery is off for this day",
     outside_day_window: "Outside your delivery window",
     history: "History", availability: "My availability",
-    all: "All activity", problems: "Not delivered", forwarded: "Fallback",
+    all: "All activity", problems: "Delivery issues", forwarded: "Fallback", yesterday:"Yesterday",
+    progress:"Progress", complete:"complete", expectedEnd:"Est. end",
     loading: "Loading history …", empty: "No notifications for you yet.",
     noMatch: "No matching notifications.", error: "Could not load notification history.",
     info: "Info", warning: "Warning", critical: "Critical", reminder: "Reminder", live: "Live",
@@ -98,7 +100,7 @@ class NotificationDispatcherHistory extends HTMLElement {
         :host([data-view="history"]) main{max-width:none;min-height:0;padding:0}
         #history{height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
         .feed-head{margin:0;padding:8px 20px;min-height:52px;border-bottom:1px solid var(--nd-line)}
-        .feed-title h2{font-size:16px}.private{margin:0;padding:5px 20px;border-top:1px solid var(--nd-line)}
+        .feed-title h2{font-size:20px}.private{margin:0;padding:5px 20px;border-top:1px solid var(--nd-line);flex-wrap:wrap}.private .count{margin-inline-start:auto;white-space:nowrap}
         #action-note{margin:0;padding:4px 20px}
         @container(max-width:680px){:host([data-view="history"]) .tabs,.feed-head,.private{padding-inline:12px}.feed-title{gap:2px 8px}.feed-head{gap:6px}.feed-title h2{font-size:15px}}
         ${timelineStyle}
@@ -108,8 +110,8 @@ class NotificationDispatcherHistory extends HTMLElement {
       <div class="band"><div class="inner tabs" role="tablist"><button type="button" id="tab-history" role="tab" aria-controls="history">${glyph("history")}<span></span></button>
         <button type="button" id="tab-availability" role="tab" aria-controls="availability">${glyph("calendar-clock-outline")}<span></span></button></div></div>
       <main>
-        <div id="history" role="tabpanel" aria-labelledby="tab-history"><div class="feed-head"><div class="feed-title"><h2></h2><span class="count"></span></div>
-          <label class="filter">${glyph("filter-variant")}<select></select>${glyph("chevron-down")}</label></div><div class="ledger" role="region"></div><p class="private">${glyph("lock-outline")}<span></span></p><p id="action-note" role="status"></p></div>
+        <div id="history" role="tabpanel" aria-labelledby="tab-history"><div class="feed-head"><div class="feed-title"><h2></h2></div>
+          <label class="filter">${glyph("filter-variant")}<select></select>${glyph("chevron-down")}</label></div><div class="ledger" role="region"></div><p class="private">${glyph("lock-outline")}<span></span><output class="count"></output></p><p id="action-note" role="status"></p></div>
         <notification-dispatcher-availability id="availability" role="tabpanel" aria-labelledby="tab-availability" hidden></notification-dispatcher-availability>
       </main>`;
     this.$ = (selector) => this.shadowRoot.querySelector(selector);
@@ -236,11 +238,11 @@ class NotificationDispatcherHistory extends HTMLElement {
     select.setAttribute("aria-label", w.filter);
     const filter = select.value || "all";
     if (this.filterLanguage !== locale) {
-      select.replaceChildren(...["all", "sent", "problems", "forwarded"].map(key => new Option(w[key], key)));
+      select.replaceChildren(...["all", "sent", "problems", "forwarded","live"].map(key => new Option(w[key], key)));
       select.value = filter;
       this.filterLanguage = locale;
     }
-    this.timeline.render(this.rows,this.phase,filter,locale,zone,w);
+    this.timeline.render(this.rows,this.phase,filter,locale,zone,w,this._hass?.user?.name);
     const count=this.$(".ledger").querySelectorAll("article").length;
     this.$(".count").textContent=this.phase==="ready"?count+" "+w[count===1?"one":"many"]:"";
   }

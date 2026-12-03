@@ -210,7 +210,11 @@ class NotificationDispatcher:
         note = DispatchNote(
             dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message,
             allow_panel_actions=call_data.get("_allow_panel_actions", False),
-            **({"id": live.row_id} if live else {}),
+            **({
+                "id": live.row_id,
+                "progress": int(call_data["live_progress"]) if "live_progress" in call_data else None,
+                "remaining": int(call_data["live_remaining"].total_seconds()) if "live_remaining" in call_data else None,
+            } if live else {}),
         )
         # Bind owners before any service awaits; later person/account edits cannot
         # transfer an earlier dispatch to another user's inbox.
