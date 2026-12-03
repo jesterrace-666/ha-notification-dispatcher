@@ -156,9 +156,11 @@ export class Timeline {
         if(r.for.length){const names="FB: "+r.for.map(n=>"@"+n.replace(/\s+/g,"_")).join(" ");meta.append(attribute("arrow-u-right-top",names,names));}
         if(r.devices?.length)meta.append(attribute("cellphone",w.handedTo+": "+r.devices.join(", "),r.devices.join(" · ")));
         const reason=r.reason&&r.reason!=="not_attempted"&&w[r.reason];
-        if(reason)detail.append(attribute(r.reason==="person_not_home"?"home-outline":"information-outline",reason,reason));
-        if(r.fallback&&w["fb_"+r.fallback])detail.append(attribute("arrow-u-right-top",w.forwarded,w["fb_"+r.fallback]));
-        else if(!r.for.length&&r.status!=="sent"&&!r.fallback)detail.append(attribute("arrow-u-right-top",w.forwarded,w.fb_none));
+        const reasons=el("div","metadata reasons");
+        if(reason)reasons.append(attribute(r.reason==="person_not_home"?"home-outline":"information-outline",reason,reason));
+        if(r.fallback&&w["fb_"+r.fallback])reasons.append(attribute("arrow-u-right-top",w.forwarded,w["fb_"+r.fallback]));
+        else if(!r.for.length&&r.status!=="sent"&&!r.fallback)reasons.append(attribute("arrow-u-right-top",w.forwarded,w.fb_none));
+        if(reasons.childElementCount)detail.append(reasons);
         if(r.read&&r.status!=="sent")meta.append(attribute("email-open-outline",w.read,w.read));
         if(r.due)meta.append(attribute("alarm",w.due,w.due+" "+clock.format(new Date(r.due))));
         if(r.repeat){const label=[w["repeat_"+r.repeat],w[r.repeat_reason]].filter(Boolean).join(" · ");if(label)detail.append(attribute("clock-outline",label,label));}

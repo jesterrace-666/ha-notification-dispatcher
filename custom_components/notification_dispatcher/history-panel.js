@@ -4,7 +4,7 @@ import { Timeline, timelineStyle } from "./timeline.js";
 
 const words = {
   de: {
-    title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein persönlicher Verlauf",
+    title: "Dispatcher", refresh: "Aktualisieren", filter: "Status", personal:"Mein Verlauf", only:"Nur dein Verlauf",
     scopes:{personal:"Persönlich",multiple:"Mehrere",group:"Gruppe",all:"Alle"},
     handedTo:"Gesendet an", today:"Heute", sentHint:"Home Assistant hat den Versandauftrag ausgeführt. Das ist keine Lesebestätigung.",
     confirm:"Aktion ausführen:", cancel:"Abbrechen", execute:"Ausführen", requested:"Aktion angefordert", unavailable:"Die Aktion konnte nicht angefordert werden.",
@@ -28,7 +28,7 @@ const words = {
     no_notify_targets: "Kein Benachrichtigungsziel hinterlegt",
     invalid_notify_target: "Ungültiges Benachrichtigungsziel", notify_failed: "Fehler beim Notify-Aufruf",
     fb_sent: "An Fallback weitergeleitet", fb_partial: "Teilweise an Fallback weitergeleitet",
-    fb_already_sent: "Bereits direkt an Fallback übergeben", fb_empty: "Kein anderer Fallback-Empfänger",
+    fb_already_sent: "Vertretung bereits direkt benachrichtigt", fb_empty: "Keine Vertretung verfügbar",
     fb_failed: "Fallback-Versand fehlgeschlagen", fb_not_attempted: "Fallback nicht ausgeführt",
     fb_none: "Kein Fallback", untitled: "Ohne Titel",
     fb_blocked: "Kein Fallback-Empfänger war erreichbar", read: "Gelesen",
@@ -38,7 +38,7 @@ const words = {
     invalid_profile: "Empfängerregeln ungültig",
   },
   en: {
-    title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Only your notification history",
+    title: "Dispatcher", refresh: "Refresh", filter: "Status", personal:"My history", only:"Your history only",
     scopes:{personal:"Personal",multiple:"Multiple recipients",group:"Group",all:"Everyone"},
     handedTo:"Sent to", today:"Today", sentHint:"Home Assistant completed the send request. This is not a read receipt.",
     confirm:"Run action:", cancel:"Cancel", execute:"Run", requested:"Action requested", unavailable:"The action could not be requested.",
@@ -100,7 +100,7 @@ class NotificationDispatcherHistory extends HTMLElement {
         :host([data-view="history"]) main{max-width:none;min-height:0;padding:0}
         #history{height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
         .feed-head{margin:0;padding:8px 20px;min-height:52px;border-bottom:1px solid var(--nd-line)}
-        .feed-title h2{font-size:20px}.private{margin:0;padding:5px 20px;border-top:1px solid var(--nd-line)}.private .count{margin-inline-start:auto}
+        .feed-title h2{font-size:20px}.private{margin:0;padding:5px 20px;border-top:1px solid var(--nd-line);flex-wrap:wrap}.private .count{margin-inline-start:auto;white-space:nowrap}
         #action-note{margin:0;padding:4px 20px}
         @container(max-width:680px){:host([data-view="history"]) .tabs,.feed-head,.private{padding-inline:12px}.feed-title{gap:2px 8px}.feed-head{gap:6px}.feed-title h2{font-size:15px}}
         ${timelineStyle}

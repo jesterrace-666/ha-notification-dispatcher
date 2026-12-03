@@ -147,6 +147,18 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await filter.selectOption("forwarded");
     assert.equal(await page.locator("article").count(), 2);
     await filter.selectOption("all");
+    await page.evaluate(()=>{
+      items[0].timestamp="2026-11-22T13:00:00Z";
+      items[0].routes.push({status:"partial",reason:"notify_failed",for:[],scope:"personal",read:true,devices:["Tablet"]});
+    });
+    await page.getByRole("button",{name:"Aktualisieren"}).click();
+    await page.getByRole("heading",{name:"Gestern · 22. November 2026"}).waitFor();
+    const mixed=page.locator("article").filter({has:page.getByRole("heading",{name:"Büro",exact:true})});
+    assert.equal(await mixed.locator(".message").count(),1);
+    assert.equal(await mixed.locator(".route").count(),2);
+    await mixed.locator(".route").first().getByText("Nicht gesendet",{exact:true}).waitFor();
+    await mixed.locator(".route").last().getByText("Teilweise gesendet",{exact:true}).waitFor();
+    await mixed.locator(".route").last().getByText("Tablet",{exact:true}).waitFor();
     if (process.env.HISTORY_SCREENSHOTS) {
       await page.screenshot({ path: path.join(process.env.HISTORY_SCREENSHOTS, layout + ".png") });
     }
