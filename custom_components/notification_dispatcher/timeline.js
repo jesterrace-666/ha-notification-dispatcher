@@ -15,7 +15,7 @@ const button = (cls, text) => {
 };
 
 export const timelineStyle = `
-  .ledger{--edge:24px;--stamp:51px;--gap:12px;--badge:36px;--day-h:38px;position:relative;min-height:0;overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;scroll-padding-top:var(--day-h);background:var(--nd-bg)}
+  .ledger{--edge:20px;--stamp:8.5ch;--gap:12px;--badge:36px;--day-h:38px;position:relative;min-height:0;overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;scroll-padding-top:var(--day-h);background:var(--nd-bg)}
   .ledger h3{position:sticky;z-index:1;top:0;display:flex;align-items:center;margin:0;padding-inline:16px;height:var(--day-h);background:var(--nd-surface);border-bottom:1px solid var(--nd-line);font-size:14px;font-weight:600}
   .entry{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--gap);padding-inline-start:var(--edge)}
   .entry::before{content:"";position:absolute;inset-block:0;inset-inline-start:calc(var(--edge) + var(--stamp) + var(--gap) + var(--badge)/2 - 1px);width:2px;background:var(--nd-line);pointer-events:none}

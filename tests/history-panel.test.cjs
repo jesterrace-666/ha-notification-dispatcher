@@ -125,11 +125,12 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     await page.getByRole("button", { name: "Aktualisieren" }).click();
     await page.getByText("<b>Nur Text</b>", { exact: true }).waitFor();
     assert.equal(await page.locator("article b").count(), 0);
-    assert.ok(await page.evaluate(() => {
+    assert.deepEqual(await page.evaluate(() => {
       const limit = innerWidth;
       return [...panel.shadowRoot.querySelectorAll("article, strong, p, time, select")]
-        .every(n => n.getBoundingClientRect().right <= limit + 1 && n.scrollWidth <= n.clientWidth + 1);
-    }));
+        .filter(n => n.getBoundingClientRect().right > limit + 1 || n.scrollWidth > n.clientWidth + 1)
+        .map(n=>[n.tagName,n.className,n.scrollWidth,n.clientWidth,n.getBoundingClientRect().right,limit]);
+    }),[]);
     assert.ok(await page.evaluate(() => {
       panel.hass = session("johannes", () => new Promise(resolve => { window.late = resolve; }));
       return !panel.shadowRoot.textContent.includes("<b>Nur Text</b>");
@@ -156,6 +157,19 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
       window.issued=[];
       const rows=Array.from({length:36},(_,i)=>({id:"row-"+i,timestamp:new Date(Date.UTC(2026,10,30,10-i)).toISOString(),
         type:"warning",title:"Garage "+i,message:"Tor noch offen",routes:[{for:[],status:"sent",actions:i===0?[action]:[]}]}));
+      Object.assign(rows[0],{title:"Garagentor noch offen",message:"Das Tor ist seit 15 Minuten geöffnet."});
+      const examples=[
+        ["reminder","Daily Briefing","Bewölkt, 3 °C. Dein erster Termin beginnt um 09:00 Uhr.","personal"],
+        ["info","Schlafzimmer lüften","CO₂ seit 10 Minuten erhöht. Aktuell 1022 ppm.","all"],
+        ["info","Home Assistant wieder online","Der Neustart ist abgeschlossen.","personal"],
+        ["live","Geschirrspüler","Das Programm läuft. Noch 35 Minuten.","group"],
+        ["info","Updates abgeschlossen","Zwei Updates installiert. Keine Probleme.","all"]
+      ];
+      rows.forEach((row,i)=>{
+        if(i){const [type,title,message,scope]=examples[(i-1)%examples.length];
+          Object.assign(row,{type,title,message});row.routes[0].scope=scope;
+        }else row.routes[0].scope="personal";
+      });
       p.hass={user:{id:"u",name:"Johannes"},connection:{},language:"de",config:{time_zone:"Europe/Berlin"},callWS:async m=>{
         if(m.type==="notification_dispatcher/history")return structuredClone(rows);
         window.issued.push(m);rows[0].routes[0].actions=[];rows[0].routes[0].action_requested=action.title;
@@ -177,7 +191,7 @@ for (const [layout, width, height] of [["desktop", 1152, 800], ["mobile", 320, 7
     });
     assert.ok(geometry.edge<2 && geometry.dayEdge<2 && geometry.align<2 && geometry.gap>=6 && geometry.timeGap>=6, JSON.stringify(geometry));
     assert.ok(geometry.hasIcon && geometry.bodyMatches && geometry.overflow<=1 && geometry.outerScroll<=1 && geometry.fills<2, JSON.stringify(geometry));
-    await shot(page,"aktivitaet-"+layout);
+    if(process.env.ACTIVITY_SCREENSHOTS) await page.screenshot({path:path.join(process.env.ACTIVITY_SCREENSHOTS,"aktivitaet-"+layout+".png"),clip:await page.locator("notification-dispatcher-history").boundingBox()});
     await pins.first().press("End");
     assert.equal(await pins.last().getAttribute("aria-current"),"true");
     const pos=await page.locator(".ledger").evaluate(l=>l.scrollTop);
