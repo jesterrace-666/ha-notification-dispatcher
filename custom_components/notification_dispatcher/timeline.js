@@ -2,6 +2,8 @@
 import { glyph } from "./panel-ui.js";
 
 const icons = {info:"information-outline", warning:"alert-outline", critical:"alert-octagon-outline", reminder:"clock-outline", live:"pulse"};
+const audiences = {personal:"account-outline",multiple:"account-multiple-outline",group:"account-group-outline",all:"earth"};
+const outcomes = {sent:"check",partial:"alert-circle-outline",blocked:"minus-circle-outline",failed:"alert-octagon-outline",not_attempted:"pause-circle-outline"};
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -13,6 +15,13 @@ const button = (cls, text) => {
   n.type = "button";
   return n;
 };
+function attribute(icon, label, caption="", cls="") {
+  const n=el("span","attribute "+cls);
+  n.innerHTML=glyph(icon); n.title=label;
+  if(caption)n.append(document.createTextNode(caption));
+  else {n.setAttribute("role","img");n.setAttribute("aria-label",label);}
+  return n;
+}
 
 export const timelineStyle = `
   .ledger{--edge:20px;--stamp:60px;--gap:12px;--badge:36px;--day-h:38px;position:relative;min-height:0;overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;scroll-padding-top:var(--day-h);background:var(--nd-bg)}
@@ -23,15 +32,15 @@ export const timelineStyle = `
   .moment{position:relative;align-self:start;display:grid;grid-template-columns:var(--stamp) var(--badge);gap:var(--gap);align-items:center;padding:0;height:64px;color:var(--nd-muted)}
   .moment time{font-size:12px;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
   .badge{width:var(--badge);height:var(--badge);display:grid;place-items:center;border-radius:50%;background:var(--nd-off);color:var(--nd-muted);box-shadow:0 0 0 4px var(--nd-bg)}
-  .badge.warning{color:var(--warning-color,#a77714)}.badge.critical{color:var(--nd-error)}.badge.live{color:var(--nd-accent)}
+  .badge.warning{color:var(--nd-warning)}.badge.critical{color:var(--nd-error)}.badge.live{color:var(--nd-accent)}
   .moment[aria-current=true] .badge{background:var(--nd-tint);outline:1px solid var(--nd-mark)}.moment:hover .badge{outline:2px solid currentColor}
   .entry-body{min-width:0;border-bottom:1px solid var(--nd-line);padding:10px var(--edge) 10px 0}
   .summary{width:100%;min-height:44px;display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:12px;align-items:start;text-align:start;padding:0}
   .summary:hover{background:var(--nd-hover)}.summary>ha-icon{color:var(--nd-muted);margin-top:4px}.summary[aria-expanded=true]>ha-icon{transform:rotate(180deg)}
   .entry strong,.entry .message{display:block;overflow-wrap:anywhere}.entry strong{font-size:14px;font-weight:600}.entry .message{white-space:pre-wrap;margin:2px 0;color:var(--nd-text);font-size:14px}
   .metadata,.choices,.confirmation{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.metadata,.entry-details,.requested{color:var(--nd-muted);font-size:13px;overflow-wrap:anywhere}
-  .outcome::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nd-muted);margin-right:5px}
-  .outcome.sent::before{background:var(--success-color,#438161)}.outcome.failed::before{background:var(--nd-error)}.outcome.blocked::before,.outcome.partial::before{background:var(--warning-color,#a77714)}
+  .attribute{display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere}
+  .attribute ha-icon{--mdc-icon-size:16px}.outcome.sent ha-icon{color:var(--nd-success)}.outcome.failed ha-icon{color:var(--nd-error)}.outcome.blocked ha-icon,.outcome.partial ha-icon{color:var(--nd-warning)}
   .entry-details{border-inline-start:2px solid var(--nd-line);padding:2px 9px;margin:6px 0 4px}.entry-details div+div{margin-top:3px}
   .choices,.confirmation,.requested{margin:8px 0 2px}.choices:empty{display:none}.choices button{border:1px solid var(--nd-ink);border-radius:18px;color:var(--nd-ink);min-height:36px;padding:4px 12px;overflow-wrap:anywhere;max-width:100%}
   .confirmation{padding:9px;background:var(--nd-bg);border-left:2px solid var(--nd-ink)}.confirmation span{width:100%;overflow-wrap:anywhere}
@@ -120,23 +129,25 @@ export class Timeline {
       const time=el("time",null,stamp.format(date));time.dateTime=row.timestamp;
       const badge=el("span","badge "+(Object.hasOwn(icons,row.type)?row.type:"info"));
       badge.innerHTML=glyph(icons[row.type]||icons.info);pin.append(time,badge);
-      pin.dataset.key=key;pin.setAttribute("aria-label",label+", "+time.textContent+": "+title);pin.onclick=()=>this.visit(key);
+      pin.title=w[row.type]||row.type;
+      pin.dataset.key=key;pin.setAttribute("aria-label",label+", "+time.textContent+": "+pin.title+" · "+title);pin.onclick=()=>this.visit(key);
       const body=el("div","entry-body"),summary=button("summary"),copy=el("span"),meta=el("span","metadata");
       const details=el("div","entry-details");details.id="nd-route-"+index;
       pin.setAttribute("aria-controls",details.id);summary.setAttribute("aria-controls",details.id);
       summary.onclick=()=>{this.expand(this.open===key?null:key);this.mark(key);};
       copy.append(el("strong",null,title),el("span","message",row.message),meta);
       summary.append(copy);summary.insertAdjacentHTML("beforeend",glyph("chevron-down"));
-      meta.append(el("span",null,w[row.type]||row.type));
       body.append(summary,details);
       for(const r of routes){
-        const scope=r.groups||w.scopes[r.scope];
-        if(scope)meta.append(el("span",null,scope));
-        const prefix=r.for.length?"FB: "+r.for.map(n=>"@"+n.replace(/\s+/g,"_")).join(" ")+" · ":"";
-        const status=prefix+(w[r.status]||r.status);
-        meta.append(el("span","outcome "+r.status,status));
-        if(["sent","partial","already_sent"].includes(r.fallback))meta.append(el("span",null,w.forwarded+" ↗"));
-        const lines=[status,r.reason && r.reason!=="not_attempted" && w[r.reason],r.fallback?w["fb_"+r.fallback]:!r.for.length&&r.status!=="sent"&&w.fb_none,
+        const scope=r.groups?[w.scopes.group,r.groups].join(": "):w.scopes[r.scope];
+        if(scope)meta.append(attribute(audiences[r.scope]||audiences.group,scope,r.groups||"","audience"));
+        if(r.for.length){const names="FB: "+r.for.map(n=>"@"+n.replace(/\s+/g,"_")).join(" ");meta.append(attribute("arrow-u-right-top",names,names));}
+        const status=w[r.status]||r.status;
+        meta.append(attribute(outcomes[r.status]||"information-outline",r.status==="sent"?w.sentHint:status,status,"outcome "+r.status));
+        if(["sent","partial","already_sent"].includes(r.fallback))meta.append(attribute("arrow-u-right-top",w["fb_"+r.fallback],w.forwarded));
+        if(r.read)meta.append(attribute("email-open-outline",w.read));
+        if(r.due)meta.append(attribute("alarm",w.due+" "+clock.format(new Date(r.due))));
+        const lines=[[w[row.type]||row.type,scope].filter(Boolean).join(" · "),r.status==="sent"&&w.sentHint,r.reason && r.reason!=="not_attempted" && w[r.reason],r.fallback?w["fb_"+r.fallback]:!r.for.length&&r.status!=="sent"&&w.fb_none,
           r.read&&w.read,r.due&&w.due+" "+clock.format(new Date(r.due)),r.repeat&&[w["repeat_"+r.repeat],w[r.repeat_reason]].filter(Boolean).join(" · ")];
         for(const str of lines.filter(Boolean))details.append(el("div",null,str));
         if(r.devices?.length)details.append(el("div",null,w.handedTo+": "+r.devices.join(", ")));

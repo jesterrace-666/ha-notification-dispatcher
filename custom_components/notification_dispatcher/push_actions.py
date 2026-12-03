@@ -56,11 +56,37 @@ class Endpoint:
     name: str = ""
 
 
-def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
-    """Resolve only a single, currently registered Companion device."""
+def companion_services(hass: HomeAssistant) -> dict:
+    """Resolve push actions to app registrations, never by device/display name."""
     mobile = hass.data.get("mobile_app", {})
-    services = getattr(mobile.get("notify"), "registered_targets", {})
-    registrations = mobile.get("config_entries", {})
+    if not mobile:
+        return {}
+    targets = dict(getattr(mobile.get("notify"), "registered_targets", {}) or {})
+    # After platform reloads the registered action can be bound to a different
+    # service instance than mobile_app's cached reference. Its webhook is the
+    # one the HA action will actually use.
+    for service, action in hass.services.async_services_for_domain("notify").items():
+        if not service.startswith("mobile_app_"):
+            continue
+        handler = getattr(action.job.target, "__self__", None)
+        if type(handler).__module__ == "homeassistant.components.mobile_app.notify":
+            webhook = getattr(handler, "registered_targets", {}).get(service)
+            if webhook:
+                targets[service] = webhook
+            else:
+                targets.pop(service, None)
+    registrations = dict(mobile.get("config_entries", {}))
+    if any(webhook not in registrations for webhook in targets.values()):
+        for reg in hass.config_entries.async_entries("mobile_app"):
+            if reg.domain == "mobile_app" and (webhook := reg.data.get("webhook_id")):
+                registrations.setdefault(webhook, reg)
+    return {name: registrations[webhook] for name, webhook in targets.items()
+            if webhook in registrations and hass.services.has_service("notify", name)}
+
+
+def endpoint(hass: HomeAssistant, target: str, services: dict | None = None) -> Endpoint | None:
+    """Resolve only a single, currently registered Companion device."""
+    services = companion_services(hass) if services is None else services
     if not services or not target.startswith("notify."):
         return None
     name = target.removeprefix("notify.")
@@ -71,14 +97,12 @@ def endpoint(hass: HomeAssistant, target: str) -> Endpoint | None:
         name = next(
             (
                 s
-                for s, webhook in services.items()
-                if (reg := registrations.get(webhook))
-                and reg.entry_id == entity.config_entry_id
+                for s, reg in services.items() if reg.entry_id == entity.config_entry_id
             ),
             "",
         )
-    reg = registrations.get(services.get(name))
-    if reg is None or not hass.services.has_service("notify", name):
+    reg = services.get(name)
+    if reg is None:
         return None
     return Endpoint(
         name,

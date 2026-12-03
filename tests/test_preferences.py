@@ -155,6 +155,42 @@ class PreferenceTests(DispatcherFixture, IsolatedAsyncioTestCase):
         self.assertEqual(saved["devices"]["selected"], ["tablet"])
         self.assertEqual(self.entry.options["profiles"][0]["notify_targets"], ["notify.mobile_app_tablet"])
 
+    async def test_loaded_companion_action_without_cached_targets_uses_its_registration(self):
+        mobile = self.install_devices()
+        registrations = list(mobile["config_entries"].items())
+        for webhook, reg in registrations:
+            reg.domain = "mobile_app"
+            reg.data["webhook_id"] = webhook
+        mobile["config_entries"].clear()
+        del mobile["notify"]
+        self.hass.config_entries.async_entries.side_effect = lambda domain: (
+            [reg for _, reg in registrations] if domain == "mobile_app" else [self.entry]
+        )
+
+        class CompanionService:
+            __module__ = "homeassistant.components.mobile_app.notify"
+            registered_targets = {"mobile_app_tablet": "secret_mobile_app_tablet",
+                                  "mobile_app_other": "secret_johannes"}
+
+            @callback
+            def receive(self, call):
+                seen.append(call.service)
+
+        seen = []
+        transport = CompanionService()
+        for name in transport.registered_targets:
+            self.hass.services.async_register("notify", name, transport.receive)
+        snapshot = self.ws("linda")
+        self.assertEqual([d["id"] for d in snapshot["devices"]["options"]], ["tablet"])
+        self.assertEqual(self.pick(snapshot, ["foreign"])["error"], "invalid_devices")
+        self.pick(snapshot, ["tablet"])
+        await self.send()
+        self.assertEqual(seen, ["mobile_app_tablet"])
+        transport.registered_targets["mobile_app_tablet"] = "secret_johannes"
+        self.assertFalse(self.ws("linda")["devices"]["options"])
+        await self.send()
+        self.assertEqual(seen, ["mobile_app_tablet"])
+
     async def test_ownership_is_rechecked_and_ambiguous_or_writable_state_not_trusted(
         self,
     ):

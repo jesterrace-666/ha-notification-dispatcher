@@ -7,8 +7,8 @@ const strings = {
     hours: "Zustellzeiten", always: "Rund um die Uhr", scheduled: "Wochenplan",
     full: "24 Stunden · 7 Tage", delivery: "Zustellung", locked: "Immer aktiv", criticalType: "Kritisch",
     heading:"Meine Erreichbarkeit", home: "Nur wenn zuhause", types: "Nachrichtentypen", pending: "Ungespeicherte Änderungen",
-    devices:"Meine Geräte", selected:"{n} von {total} ausgewählt", account:"Konto", deviceNote:"Nur für Push-Nachrichten. Deine Anwesenheit bleibt unverändert.",
-    noDevices:"Für dein HA-Konto ist keine Companion-App mit Push-Ziel verfügbar.", lastDevice:"Wähle zuerst ein anderes Gerät aus. Für kritische Meldungen muss ein Push-Ziel aktiv bleiben.",
+    devicesUpdate:"Die Geräteauswahl ist im geladenen Backend noch nicht verfügbar. Nach dem HACS-Update Home Assistant neu starten.", devices:"Meine Geräte", selected:"{n} von {total} ausgewählt", account:"Konto", deviceNote:"Nur für Push-Nachrichten. Deine Anwesenheit bleibt unverändert.",
+    noDevices:"Für dieses HA-Konto wurde kein aktives Push-Ziel gefunden. Prüfe, mit welchem Konto die Companion-App angemeldet ist, und lade die Liste neu.", lastDevice:"Wähle zuerst ein anderes Gerät aus. Für kritische Meldungen muss ein Push-Ziel aktiv bleiben.",
     info: "Info", warning: "Warnung", reminder: "Erinnerung", live: "Live-Aktivitäten",
     critical: "Kritische Meldungen werden immer zugestellt.", quiet: "Gespeicherte Ruhezeit", clearQuiet: "Diese Ruhezeit aufheben",
     save: "Speichern", saving: "Wird gespeichert …", discard: "Verwerfen", reload: "Neu laden",
@@ -23,8 +23,8 @@ const strings = {
     hours: "Delivery hours", always: "Around the clock", scheduled: "Week plan",
     full: "24 hours · 7 days", delivery: "Delivery", locked: "Always on", criticalType: "Critical",
     heading:"My availability", home: "Only when home", types: "Notification types", pending: "Unsaved changes",
-    devices:"My devices", selected:"{n} of {total} selected", account:"Account", deviceNote:"Push notifications only. Your presence settings stay unchanged.",
-    noDevices:"No push-enabled Companion App is available for your HA account.", lastDevice:"Select another device first. Critical notifications need at least one push target.",
+    devicesUpdate:"Device selection is not available in the loaded backend. Restart Home Assistant after the HACS update.", devices:"My devices", selected:"{n} of {total} selected", account:"Account", deviceNote:"Push notifications only. Your presence settings stay unchanged.",
+    noDevices:"No active push destination was found for this HA account. Check which account the Companion App is signed into, then reload the list.", lastDevice:"Select another device first. Critical notifications need at least one push target.",
     info: "Info", warning: "Warning", reminder: "Reminder", live: "Live activities",
     critical: "Critical notifications are always delivered.", quiet: "Saved quiet hours", clearQuiet: "Remove these quiet hours",
     save: "Save", saving: "Saving …", discard: "Discard", reload: "Reload",
@@ -54,18 +54,18 @@ class DispatcherAvailability extends HTMLElement {
         .mode{display:inline-grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--nd-line);border-radius:7px;background:var(--nd-hover);margin-bottom:22px;max-width:100%}
         .mode label{position:relative;min-width:0;cursor:pointer}.mode input{position:absolute;opacity:0}
         .mode span{min-height:38px;display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 12px;border:1px solid transparent;border-radius:4px;color:var(--nd-muted);font-size:14px;font-weight:550;text-align:center}
-        .mode input:checked+span{color:var(--nd-ink);border-color:var(--nd-line);background:var(--nd-surface);box-shadow:0 1px 2px #0001}
+        .mode input:checked+span{color:var(--nd-ink);border-color:var(--nd-line);background:var(--nd-surface);box-shadow:var(--ha-box-shadow-s, none)}
         .mode b{font-weight:inherit}.mode input:focus-visible+span{outline:2px solid var(--nd-ink)}.mode ha-icon{--mdc-icon-size:18px}
         .row{min-height:46px;cursor:pointer;border-bottom:1px solid var(--nd-line);font-size:15px}.row .switch,.lock{margin-left:auto}.row.critical{cursor:default;border:0}
         .marker{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:6px;color:var(--nd-ink);background:var(--nd-tint)}
-        .marker ha-icon{--mdc-icon-size:17px}.warning{--tone:var(--warning-color,#bd7a13)}.reminder{--tone:var(--success-color,#3b8669)}.critical{--tone:var(--error-color,#cc5355)}
-        .warning .marker,.reminder .marker,.critical .marker{color:color-mix(in srgb,var(--tone) 70%,var(--nd-text));background:color-mix(in srgb,var(--tone) 13%,var(--nd-surface))}
+        .marker ha-icon{--mdc-icon-size:17px}.warning{--tone:var(--nd-warning)}.reminder{--tone:var(--nd-success)}.critical{--tone:var(--nd-error)}
+        .warning .marker,.reminder .marker,.critical .marker{color:var(--tone);background:var(--nd-off)}
         .lock{display:flex;align-items:center;gap:4px;color:var(--nd-muted);font-size:12px}.lock ha-icon{--mdc-icon-size:14px}
         .full{display:flex;align-items:center;gap:12px;border-block:1px solid var(--nd-line);padding:18px 2px;font-weight:550}
         .full>ha-icon{--mdc-icon-size:26px;color:var(--nd-ink)}.quiet{align-items:flex-start;flex-wrap:wrap;justify-content:space-between;margin-top:16px;font-size:13px;color:var(--nd-muted)}
         .quiet p{margin:0}.quiet label{display:flex;align-items:center;gap:5px;cursor:pointer}.quiet input{accent-color:var(--nd-action)}
         .save-bar{justify-content:space-between;border-top:1px solid var(--nd-line);margin-top:24px;padding-top:14px;flex-wrap:wrap}
-        #dirty,#feedback{font-size:13px;color:var(--nd-muted)}#dirty:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warning-color,#bd7a13);margin-right:6px}
+        #dirty,#feedback{font-size:13px;color:var(--nd-muted)}#dirty:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nd-warning);margin-right:6px}
         .actions{margin-left:auto}#feedback:empty{margin:0}#feedback.error{color:var(--nd-error)}
         .devices{border-top:1px solid var(--nd-line);padding:16px 0}.devices .top{margin:0 0 8px;min-height:26px}
         .device-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}.device{display:grid;grid-template-columns:24px minmax(0,1fr) 18px;gap:12px;align-items:center;padding:10px 12px;min-height:60px;border:1px solid var(--nd-line);border-radius:6px;cursor:pointer}
@@ -233,7 +233,7 @@ class DispatcherAvailability extends HTMLElement {
     this.$("form").hidden = !this.base;
     this.$("#editable").disabled = this.saving || this.conflict;
     const devices=this.base?.devices;
-    this.$(".devices").hidden=!devices;
+    this.$(".devices").hidden=!this.base; if(this.base&&!devices) this.$("#device-note").textContent=w.devicesUpdate;
     if(devices) {
       const total=devices.options.length;
       this.$("#device-count").textContent=total?w.selected.replace("{n}",this.deviceIds().length).replace("{total}",total):"";
@@ -260,7 +260,7 @@ class DispatcherAvailability extends HTMLElement {
     this.$("#discard").disabled = this.saving;
     this.$("#feedback").textContent = w[this.notice] || "";
     this.$("#feedback").classList.toggle("error", ["loadError", "saveError", "invalid", "conflict", "invalidProfile"].includes(this.notice));
-    this.$("#reload").hidden = !["unlinked", "ambiguous", "loadError", "invalidProfile", "conflict"].includes(this.notice);
+    this.$("#reload").hidden = !(this.base && !devices?.options.length && !this.dirty && !this.saving) && !["unlinked", "ambiguous", "loadError", "invalidProfile", "conflict"].includes(this.notice);
   }
 }
 if (!customElements.get("notification-dispatcher-availability")) {

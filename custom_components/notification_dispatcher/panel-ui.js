@@ -9,7 +9,7 @@ export const controls = `
   .icon-btn{width:40px;height:40px;padding:0;border-radius:6px;display:inline-grid;place-items:center;color:var(--nd-muted)}
   .icon-btn:hover:not(:disabled),.quiet-btn:hover:not(:disabled){background:var(--nd-hover)}
   .solid-btn,.quiet-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:6px 14px;border-radius:6px;font-size:14px;font-weight:600}
-  .solid-btn{background:var(--nd-action);color:var(--nd-on-action)}.solid-btn:hover:not(:disabled){filter:brightness(.94)}
+  .solid-btn{background:var(--nd-action);color:var(--nd-on-action)}.solid-btn:hover:not(:disabled){background:var(--ha-color-fill-primary-loud-hover,var(--nd-action))}
   .quiet-btn{color:var(--nd-ink)} .solid-btn ha-icon,.quiet-btn ha-icon{--mdc-icon-size:17px}
   .switch{appearance:none;-webkit-appearance:none;position:relative;width:40px;height:24px;min-width:40px;flex:none;margin:0;border:1px solid var(--nd-border);border-radius:20px;background:var(--nd-off);cursor:pointer}
   .switch::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--nd-muted)}

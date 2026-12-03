@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_DEVICE_BINDINGS, CONF_NOTIFY_TARGETS, CONF_PROFILE_ID
-from .push_actions import endpoint
+from .push_actions import companion_services, endpoint
 
 
 @dataclass(frozen=True)
@@ -24,15 +24,12 @@ class DeviceChoices:
         self.owner = owner
         self.devices: dict[str, Device] = {}
         self.matches: dict[str, str] = {}
-        mobile = hass.data.get("mobile_app", {})
-        registrations = mobile.get("config_entries", {})
-        services = getattr(mobile.get("notify"), "registered_targets", {}) or {}
-        for service, webhook in services.items():
-            reg = registrations.get(webhook)
-            if not owner or not reg or reg.data.get("user_id") != owner:
+        services = companion_services(hass)
+        for service, reg in services.items():
+            if not owner or reg.data.get("user_id") != owner:
                 continue
             target = f"notify.{service}"
-            device = endpoint(hass, target)
+            device = endpoint(hass, target, services)
             if not device or device.entry_id != reg.entry_id or device.owner != owner:
                 continue
             self.devices[device.entry_id] = Device(
@@ -45,7 +42,7 @@ class DeviceChoices:
         self.bindings = profile.get(CONF_DEVICE_BINDINGS) or {}
         for target in self.targets:
             name = target if "." in target else f"notify.{target}"
-            device = endpoint(hass, name)
+            device = endpoint(hass, name, services)
             if not device or device.entry_id not in self.devices or device.owner != owner:
                 continue
             pin = self.bindings.get(target)
