@@ -37,7 +37,7 @@ Die Action erwartet im Kern:
 
 ## Dispatcher
 
-**2.3.0 Pulse:** Im persönlichen Verlauf steht jede Nachricht vollständig in der Zeitachse. Empfänger, bekannte Geräte, Status, gegebenenfalls Sperrgrund und Fallback sowie verfügbare Aktionen sind ohne Aufklappen sichtbar. Über die Zeitachse kannst du mit den Pfeiltasten zwischen Meldungen wechseln. Tagesgruppen und Uhrzeiten verwenden die Home-Assistant-Zeitzone.
+**2.4.0 Pulse:** Wer Live-Aktivitäten ausschaltet, bekommt keine Fortschrittsmeldungen. Ist **Info** eingeschaltet, gibt es beim Ende eines adressierten Vorgangs stattdessen eine normale Nachricht. Mit **Live** und **Info** aus bleibt der Vorgang stumm.
 
 Seit **2.2.1 Pulse** nutzt die Zeitleiste die volle Panelbreite und die verfügbare Höhe. Das Datum bleibt beim Scrollen sichtbar. Uhrzeiten mit Sekunden und Nachrichtensymbole stehen links, Nachricht, Zustellstatus und Aktionen rechts. Filter und Geräteauswahl bleiben unverändert.
 
@@ -124,7 +124,7 @@ data:
   icon_color: [0, 145, 175]
 ```
 
-Zum Aktualisieren dieselbe Aktion z. B. mit `message: Schleudert` und `live_progress: 90` aufrufen. Zum Beenden im Aktionseditor **Live-Aktivität → Live-Aktion → Beenden** wählen (ein eingetragener Abschlusstext wird nicht versandt). In YAML genügt:
+Zum Aktualisieren dieselbe Aktion z. B. mit `message: Schleudert` und `live_progress: 90` aufrufen. Beim tatsächlichen Ende im Aktionseditor **Live-Aktivität → Live-Aktion → Beenden** wählen. Optional mit `message` einen passenden Abschlusstext mitgeben:
 
 ```yaml
 action: notification_dispatcher.send
@@ -133,11 +133,14 @@ data:
   type: live
   title: Waschmaschine
   live_mode: end
+  message: Die Wäsche ist fertig.
 ```
 
 - **Darstellung:** Symbol und Farbe haben eigene Picker und bleiben für den laufenden Vorgang erhalten, bis du sie änderst. Fortschritt und Restzeit sind optional. Weitere Companion-Felder wie `url`, `progress_bar_color` oder `critical_text` lassen sich unter **Darstellung und App-Daten** als `data` mitgeben. Dynamische Inhalte (auch Link und Restzeit) bei jeder Aktualisierung mitgeben, auf der sie erscheinen sollen. Das Betriebssystem bestimmt die Darstellung. Die vier bisherigen Typen behalten ihre Prioritäten, persönlichen Aktionen und Systemmeldungen.
 - **Identität:** Bei wechselndem Titel oder gleichnamigen parallelen Vorgängen eine feste `live_id` pro Vorgang setzen. Ohne Kennung dient der Titel als Schlüssel. Auf iOS bleibt die anfangs angezeigte Überschrift unverändert; laufende Werte gehören in `message`. Die Reihenfolge der gewählten Ziele ist egal. Ein Fortschritt von 100 % beendet die Anzeige nicht von selbst.
-- **Privatsphäre und Regeln:** Start und Aktualisierung prüfen die jeweils aktuellen Typ-, Zeit-, Ruhe- und Ortsregeln, auch für die Fallback-Gruppe. Beenden entfernt nur bereits übergebene Anzeigen, auch nach einem HA-Neustart, und sendet keinen neuen Inhalt. Gerätereferenzen ohne Aktualisierung verfallen nach 30 Tagen. Im persönlichen Verlauf aktualisiert sich der Eintrag; es gibt keine Gelesen- oder Erinnern-Tasten für Live. Einen Glockeneintrag gibt es nur bei einem ausdrücklich gewählten bzw. als Notify-Ziel konfigurierten Systemziel.
+- **Live an:** Start und Updates prüfen Typ, Zeit, Ruhezeit und Ort, auch für die Fallback-Gruppe. Beenden entfernt die Live-Anzeige ohne zusätzlichen Banner. Wer Live während eines Laufs ausschaltet, dessen bekannte aktive Anzeigen werden auf den zugeordneten Companion-Geräten abgeräumt.
+- **Live aus, Info an:** Keine Fortschritts-Pushes. Beim Endsignal erhalten die ursprünglich adressierten und weiterhin ausgewählten Personen einmal eine normale Info, sofern ihre aktuellen Zeit-, Ruhezeit- und Ortsregeln sie erlauben. Keine Weiterleitung an die Fallback-Gruppe und kein zusätzlicher Glockeneintrag. Ohne Abschlusstext wird der gespeicherte Titel mit „Vorgang beendet.“ verwendet. Ist auch Info aus, entfällt die Nachricht.
+- **Automationen:** Mit derselben Zielauswahl und Kennung einmal starten/aktualisieren und schließlich `live_mode: end` senden, auch wenn niemand Live aktiviert hat. Im Ergebnis stehen wartende Profile unter `waiting`, nicht unter `sent`. Ein mehrfaches Endsignal löst keine weitere Abschluss-Info aus. Zum lautlosen Abbrechen stattdessen `message: clear_notification` senden. Der Dispatcher verfolgt laufende Vorgänge über HA-Neustarts hinweg; ohne Aktualisierung verfallen sie nach 30 Tagen.
 - **Voraussetzungen:** Aktuelle Companion-App, iPhone mit iOS 17.2+ und HA Core 2026.7+ bzw. Android 16+ für native Live Updates. Auf dem iPhone Live-Aktivitäten für Home Assistant erlauben; die App muss HA erreichen können. Auf Geräten mit Dynamic Island erscheint die Aktivität dort zusätzlich. Sende Änderungen bei einem neuen Zustand, nicht sekündlich. Eine Übergabe an die Companion-App ist keine Bestätigung, dass das Betriebssystem die Aktivität angezeigt hat. [Offizielle Anleitung mit Beispielen und Plattformgrenzen](https://companion.home-assistant.io/docs/notifications/live-activities/).
 
 ### Systemmeldungen

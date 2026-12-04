@@ -4,7 +4,7 @@ Central notification dispatcher for Home Assistant.
 
 The 1.x series is **Herald**; 2.x is **Pulse**. The integration name and action remain unchanged.
 
-**2.0.0 Pulse:** Opt in to **Live activities** under **My availability**. Choose `live` in the existing send action to start or update a native Companion activity; reuse its title and targets, and select **End** to clear it. Choose an icon, color, progress and countdown in the action editor, or pass additional app data. Presence, schedules, fallback, classic notifications and existing automations keep working. [Companion requirements](https://companion.home-assistant.io/docs/notifications/live-activities/).
+**2.4.0 Pulse:** With **Live** off and **Info** on, a person gets one ordinary notification at the end of an activity, not its progress updates. Their availability rules still apply. Turning Live off also clears known active displays on their Companion devices. Automations use the same live ID and recipients when sending `live_mode: end`.
 
 Use this integration to define Home Assistant people once, select one or more existing notify targets for each person, configure compact delivery windows and DND rules, use the built-in all/alle target or your own groups, and call one action from automations:
 

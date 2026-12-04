@@ -178,7 +178,7 @@
         "notification_icon": { "name": "Symbol", "description": "Mobile-App-Symbol für unterstützte Geräte und Live-Aktivitäten." },
         "icon_color": { "name": "Symbolfarbe", "description": "Akzentfarbe auf unterstützten Geräten." },
         "data": { "name": "Weitere App-Daten", "description": "Optional: Companion-Felder wie URL, Sound oder Fortschrittsfarbe. Ohne Zusatzdaten leer lassen." },
-        "live_mode": { "name": "Live-Aktion", "description": "Standard: starten oder aktualisieren. Beenden entfernt die Anzeige ohne weiteren Nachrichtentext." },
+        "live_mode": { "name": "Live-Aktion", "description": "Beenden entfernt die Live-Anzeige. Personen mit Live aus und Info an erhalten stattdessen einmal den Abschlusstext, sofern sie erreichbar sind." },
         "live_id": { "name": "Vorgangskennung", "description": "Nur nötig, wenn sich der Titel ändert oder mehrere gleichnamige Vorgänge parallel laufen. Verwende beim Aktualisieren und Beenden dieselben Ziele." },
         "target": {
           "name": "Empfaenger",

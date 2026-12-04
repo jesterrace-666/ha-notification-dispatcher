@@ -76,7 +76,7 @@ from .const import (
 )
 from .history import Delivery, DispatchNote, NotificationHistory, linked_user_id
 from .live import LiveActivities, LiveRequest, supports_live
-from .presentation import Audience, compact_title, mobile_body
+from .presentation import Audience, compact_title, is_notification_message, mobile_body
 from .push_actions import PushActions, endpoint
 
 _LOGGER = logging.getLogger(__name__)
@@ -147,7 +147,9 @@ class NotificationDispatcher:
             call_data = {**call_data, ATTR_DATA: data}
 
         if notification_type != TYPE_LIVE:
-            if any(k in call_data for k in ("live_id", "live_mode", "live_progress", "live_remaining")):
+            if any(k in call_data for k in ("live_id", "live_mode", "live_progress", "live_remaining")) or (
+                _coerce_payload_data(call_data.get(ATTR_DATA)).get("live_update")
+            ):
                 raise ServiceValidationError("Live activity options require type: live")
             return await self._async_dispatch(call_data, notification_type, target_keys)
 
@@ -159,10 +161,9 @@ class NotificationDispatcher:
             if self.live.closed:
                 raise ServiceValidationError("Notification Dispatcher entry is not loaded")
             if request.ending:
-                return await self.live.async_end(
-                    request.tag, dry_run=dry_run,
-                    continue_on_error=bool(call_data.get(ATTR_CONTINUE_ON_ERROR, True)),
-                )
+                return await self._async_finish_live(request, call_data, target_keys, dry_run)
+            if not dry_run:
+                await self.live.async_clear_disabled(self._live_owner_disabled)
             self.live.continue_activity(request)
             try:
                 return await self._async_dispatch(call_data, notification_type, target_keys, request)
@@ -170,20 +171,77 @@ class NotificationDispatcher:
                 if not dry_run:
                     await self.live.async_remember(request)
 
+    def _live_owner_disabled(self, owner: str) -> bool:
+        return any(
+            TYPE_LIVE not in p.get(CONF_ENABLED_TYPES, ())
+            and linked_user_id(self.hass, p.get(CONF_PERSON_ENTITY_ID, "")) == owner
+            for p in self.entry.options.get(CONF_PROFILES, ())
+        )
+
+    async def async_refresh_live(self) -> None:
+        async with self.live.lock:
+            if not self.live.closed:
+                await self.live.async_clear_disabled(self._live_owner_disabled)
+
+    async def _async_finish_live(
+        self, request: LiveRequest, call: dict, target_keys: list[str], dry_run: bool,
+    ) -> dict:
+        row = self.live.active.get(request.tag, {})
+        people = row.get("people", {})
+        if people and not dry_run:
+            # Claim completion before calling external services. A duplicate end or
+            # a restart during cleanup must never replay a personal notification.
+            del row["people"]
+            await self.live.store.async_save(self.live.active)
+        result = await self.live.async_end(
+            request.tag, dry_run=dry_run,
+            continue_on_error=bool(call.get(ATTR_CONTINUE_ON_ERROR, True)),
+        )
+        message = str(call.get(ATTR_MESSAGE) or "").strip()
+        if not people or not is_notification_message(message):
+            return result
+        lang = self.hass.config.language or "en"
+        appearance = row.get("appearance", {}) | request.payload
+        completion = await self._async_dispatch(
+            {
+                ATTR_TITLE: request.title or row["title"],
+                ATTR_MESSAGE: message or ("Vorgang beendet." if lang.startswith("de") else "Activity ended."),
+                ATTR_DATA: {k: appearance[k] for k in ("notification_icon", "notification_icon_color", "color") if k in appearance},
+                ATTR_DRY_RUN: dry_run,
+                ATTR_CONTINUE_ON_ERROR: call.get(ATTR_CONTINUE_ON_ERROR, True),
+            },
+            TYPE_INFO, target_keys, completion_people=people,
+        )
+        for key in completion:
+            result[key].extend(completion[key])
+        return result
+
     async def _async_dispatch(
         self, call_data: dict, notification_type: str, target_keys: list[str],
         live: LiveRequest | None = None,
+        *, completion_people: dict | None = None,
     ) -> dict[str, Any]:
         message = str(call_data.get(ATTR_MESSAGE, "")).strip()
         if not message:
             raise ServiceValidationError("Message must not be empty")
         persistent_requested = _persistent_target_requested(target_keys)
         profile_target_keys = _profile_target_keys(target_keys)
-        profiles = (
-            self._select_profiles(profile_target_keys, notification_type)
-            if profile_target_keys
-            else []
-        )
+        try:
+            profiles = self._select_profiles(profile_target_keys, notification_type) if profile_target_keys else []
+        except ServiceValidationError:
+            if completion_people is None:
+                raise
+            profiles = []  # Removed group members cannot inherit a completion.
+        if completion_people is not None:
+            persistent_requested = False
+            profiles = [
+                p for p in profiles if TYPE_LIVE not in p.get(CONF_ENABLED_TYPES, ())
+                and completion_people.get(p.get(CONF_PROFILE_ID)) == [
+                    p.get(CONF_PERSON_ENTITY_ID), linked_user_id(self.hass, p.get(CONF_PERSON_ENTITY_ID, "")),
+                ]
+            ]
+            if not profiles:
+                return {"sent": [], "skipped": [], "failed": [], "persistent": []}
 
         should_send_persistent = (
             notification_type in {TYPE_WARNING, TYPE_CRITICAL} or persistent_requested
@@ -207,6 +265,12 @@ class NotificationDispatcher:
             "failed": [],
             "persistent": [],
         }
+        if live:
+            result["waiting"] = [
+                {"profile": _profile_name(p)} for p in profiles
+                if TYPE_LIVE not in p.get(CONF_ENABLED_TYPES, ())
+                and TYPE_INFO in p.get(CONF_ENABLED_TYPES, ())
+            ]
         note = DispatchNote(
             dt_util.utcnow().isoformat(), notification_type, str(raw_title or ""), message,
             allow_panel_actions=call_data.get("_allow_panel_actions", False),
@@ -221,11 +285,16 @@ class NotificationDispatcher:
         owners = {
             entity_id: linked_user_id(self.hass, entity_id)
             for profile in self.entry.options.get(CONF_PROFILES, [])
-            if not dry_run and (entity_id := profile.get(CONF_PERSON_ENTITY_ID))
+            if (entity_id := profile.get(CONF_PERSON_ENTITY_ID))
         }
         direct = [
             Delivery(p, owners.get(p.get(CONF_PERSON_ENTITY_ID))) for p in profiles
         ]
+        if live:
+            live.people = {
+                r.profile[CONF_PROFILE_ID]: [r.profile.get(CONF_PERSON_ENTITY_ID), r.owner]
+                for r in direct if r.profile.get(CONF_PROFILE_ID)
+            }
         routes = list(direct)
         blocked: list[Delivery] = []
         system_attempted = False
@@ -280,7 +349,7 @@ class NotificationDispatcher:
                             "reason": decision.reason,
                         }
                     )
-                    if decision.reason in FALLBACK_DELIVERY_REASONS:
+                    if decision.reason in FALLBACK_DELIVERY_REASONS and completion_people is None:
                         route.fallback = "not_attempted"
                         blocked.append(route)
                     continue
@@ -292,6 +361,7 @@ class NotificationDispatcher:
                     detail=route.groups,
                     payload_data=payload_data,
                     live=live,
+                    completion=completion_people is not None,
                     send_system_once=send_system_once,
                     dry_run=dry_run,
                     continue_on_error=continue_on_error,
@@ -515,6 +585,7 @@ class NotificationDispatcher:
         detail: str,
         payload_data: dict[str, Any],
         live: LiveRequest | None,
+        completion: bool = False,
         send_system_once: Callable[[], Awaitable[bool]],
         dry_run: bool,
         continue_on_error: bool,
@@ -539,8 +610,36 @@ class NotificationDispatcher:
             )
             return
 
+        completion_devices: set[str] = set()
         for target in targets:
+            if completion and target == "notify.persistent_notification":
+                continue
             device = endpoint(self.hass, target) if route.owner or live else None
+            if live or completion:
+                current = next((p for p in self.entry.options.get(CONF_PROFILES, ())
+                                if p.get(CONF_PROFILE_ID) == profile.get(CONF_PROFILE_ID)), None)
+                if (not current or current.get(CONF_PERSON_ENTITY_ID) != profile.get(CONF_PERSON_ENTITY_ID)
+                    or linked_user_id(self.hass, current.get(CONF_PERSON_ENTITY_ID, "")) != route.owner
+                    or target not in self._profile_targets(current)):
+                    reason = "recipient_changed"
+                elif live and device and device.owner and self._live_owner_disabled(device.owner):
+                    reason = "type_not_enabled"
+                elif completion and TYPE_LIVE in current.get(CONF_ENABLED_TYPES, ()):
+                    reason = "recipient_changed"
+                elif completion and device and route.owner and device.owner != route.owner:
+                    reason = "recipient_changed"
+                else:
+                    decision = self._delivery_decision(current, note.kind)
+                    reason = None if decision.should_deliver else decision.reason
+                if reason:
+                    route.reason = reason
+                    result["skipped"].append({"profile": _profile_name(profile), "target": target, "reason": reason})
+                    continue
+                profile = current
+                if completion and device:
+                    if device.entry_id in completion_devices:
+                        continue
+                    completion_devices.add(device.entry_id)
             bindings = profile.get(CONF_DEVICE_BINDINGS, {})
             pin = bindings.get(target, bindings.get(target.removeprefix("notify.")))
             if pin is not None:
