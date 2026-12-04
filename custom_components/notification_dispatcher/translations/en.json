@@ -178,7 +178,7 @@
         "notification_icon": { "name": "Icon", "description": "Companion icon for supported devices and live activities." },
         "icon_color": { "name": "Icon color", "description": "Accent color on supported devices." },
         "data": { "name": "Additional app data", "description": "Optional Companion fields such as URL, sound or progress bar color. Leave empty when not needed." },
-        "live_mode": { "name": "Live action", "description": "Defaults to start or update. End removes the activity without sending another message." },
+        "live_mode": { "name": "Live action", "description": "End clears the live display. People with Live off and Info on receive the completion message once instead, subject to their availability rules." },
         "live_id": { "name": "Activity ID", "description": "Only needed for changing titles or parallel activities with the same title. Use the same targets when updating or ending an activity." },
         "target": {
           "name": "Recipients",

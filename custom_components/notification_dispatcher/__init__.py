@@ -12,6 +12,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -129,6 +130,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = dispatcher
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_show_panel(hass)
+    async def refresh_options(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
+        await dispatcher.async_refresh_live()
+
+    async def refresh_after_start(_hass: HomeAssistant) -> None:
+        await dispatcher.async_refresh_live()
+
+    entry.async_on_unload(entry.add_update_listener(refresh_options))
+    entry.async_on_unload(async_at_started(hass, refresh_after_start))
     dispatcher.actions.start()
     return True
 

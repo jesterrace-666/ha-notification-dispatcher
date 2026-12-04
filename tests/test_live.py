@@ -117,10 +117,10 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.fallback["group_members"] = ["mara"]
         await self.close()
         await async_setup_entry(self.hass, self.entry)
-        preview = await self.live(live_mode="end", dry_run=True)
+        preview = await self.live(message="clear_notification", dry_run=True)
         self.assertEqual(len(preview["sent"]), 2)
         self.assertEqual(len(self.phones["linda"]), 1)
-        await self.live(live_mode="end")
+        await self.live(message="clear_notification")
         for name in ("linda", "johannes"):
             self.assertEqual(
                 self.phones[name][-1],
@@ -283,6 +283,8 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
                 await self.live(**fields)
         with self.assertRaises(HomeAssistantError):
             await self.send(live_mode="end")
+        with self.assertRaises(HomeAssistantError):
+            await self.send(data={"live_update": True})
         self.assertFalse(self.phones["linda"])
         await self.send(
             type="critical",
@@ -298,6 +300,85 @@ class LiveTests(MobileFixture, IsolatedAsyncioTestCase):
         self.assertIn("actions", data)
         self.assertNotIn("live_update", data)
         self.assertEqual(len(self.bell), 1)
+
+    async def test_mixed_profiles_one_plain_completion_even_after_reload(self):
+        linda, johannes, _ = self.profiles
+        linda["enabled_types"].remove("live")
+        # A legacy shared configuration must not bypass the registration owner's opt-out.
+        johannes["notify_targets"].append("notify.mobile_app_linda")
+        target = ["linda", "johannes"]
+        for progress in (0, 60, 100):
+            await self.live(target, live_id="dishwasher", title="Spülmaschine",
+                            live_progress=progress, notification_icon="mdi:dishwasher")
+        self.assertFalse(self.phones["linda"])
+        self.assertEqual(len(self.phones["johannes"]), 3)
+        await self.close()
+        await async_setup_entry(self.hass, self.entry)
+        end = {"live_id": "dishwasher", "title": "", "message": "", "live_mode": "end"}
+        await self.live(target, dry_run=True, **end)
+        self.assertFalse(self.phones["linda"])
+        await self.live(target, **end)
+        self.assertEqual(len(self.phones["linda"]), 1)
+        push = self.phones["linda"][0]
+        self.assertIn("Spülmaschine", push["title"])
+        self.assertEqual(push["message"], "Vorgang beendet.")
+        self.assertEqual(push["data"]["notification_icon"], "mdi:dishwasher")
+        self.assertTrue({"tag", "progress", "live_update", "chronometer"}.isdisjoint(push["data"]))
+        self.assertEqual(self.phones["johannes"][-1]["message"], "clear_notification")
+        self.assertEqual(self.rows("linda")[0]["type"], "info")
+        self.assertFalse((await self.live(target, **end))["sent"])
+        self.assertFalse(self.bell)
+
+    async def test_opt_out_clears_display_without_waiting_for_next_update(self):
+        await self.live("all")
+        tag = self.phones["linda"][0]["data"]["tag"]
+        self.profiles[0]["enabled_types"].remove("live")
+        listener = self.entry.add_update_listener.call_args.args[0]
+        await listener(self.hass, self.entry)
+        await listener(self.hass, self.entry)
+        self.assertEqual(self.phones["linda"][1:], [{"message": "clear_notification", "data": {"tag": tag}}])
+        self.assertEqual(len(self.phones["johannes"]), 1)
+        await self.live("all", live_progress=100)
+        self.assertEqual(len(self.phones["linda"]), 2)
+        await self.live("all", live_mode="end", message="Geschirr ist fertig.")
+        self.assertEqual(self.phones["linda"][-1]["message"], "Geschirr ist fertig.")
+
+    async def test_completion_without_any_live_receiver_obeys_current_info_filters(self):
+        linda = self.profiles[0]
+        linda["enabled_types"].remove("live")
+        for reason, changes in (
+            ("type_not_enabled", {"enabled_types": []}),
+            ("person_not_home", {"only_when_home": True}),
+            ("dnd_active", {"dnd_window": "00:00-23:59"}),
+            ("day_disabled", {"always_notify": False, "day_windows": {}}),
+        ):
+            with self.subTest(reason=reason), patch(
+                "custom_components.notification_dispatcher.dispatcher.dt_util.now", return_value=MONDAY
+            ):
+                saved = dict(linda)
+                await self.live(live_id="wash")
+                linda.update(changes)
+                outcome = await self.live(live_id="wash", live_mode="end")
+                self.assertEqual(outcome["skipped"][0]["reason"], reason)
+                self.assertFalse(any(self.phones.values()))
+                linda.clear()
+                linda.update(saved)
+        waiting = await self.live(live_id="wash")
+        self.assertEqual(waiting["waiting"], [{"profile": "Linda"}])
+        self.assertFalse(waiting["sent"])
+        await self.live(live_id="wash", live_mode="end", message="Fertig.")
+        self.assertEqual([p["message"] for p in self.phones["linda"]], ["Fertig."])
+
+    async def test_completion_cannot_transfer_to_a_new_group_member_or_account(self):
+        for p in self.profiles:
+            p["enabled_types"].remove("live")
+        group = {"name": "Familie", "group_members": ["linda", "mara"]}
+        self.entry.options["groups"].append(group)
+        await self.live("familie")
+        group["group_members"] = ["mara", "johannes"]
+        self.entities["person.mara"].extra_state_attributes["user_id"] = "new_owner"
+        await self.live("familie", live_mode="end")
+        self.assertFalse(any(self.phones.values()))
 
     async def test_known_unsupported_os_and_core(self):
         for os, version, supported in (

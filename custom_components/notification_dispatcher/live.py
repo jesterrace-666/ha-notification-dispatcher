@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
@@ -21,6 +23,7 @@ from .const import DOMAIN
 from .push_actions import Endpoint, companion_services, endpoint
 
 CORE_SUPPORTS_IOS = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 7)
+_LOGGER = logging.getLogger(__name__)
 RETENTION = timedelta(days=30)
 APPEARANCE_FIELDS = (
     "notification_icon",
@@ -55,6 +58,8 @@ class LiveRequest:
     payload: dict[str, Any]
     row_id: str = field(default_factory=lambda: uuid4().hex)
     devices: dict[str, list[str]] = field(default_factory=dict)
+    people: dict[str, list[str | None]] = field(default_factory=dict)
+    title: str = ""
     bell: bool = False
 
     @classmethod
@@ -89,11 +94,11 @@ class LiveRequest:
         if "live_remaining" in call:
             remaining = int(call["live_remaining"].total_seconds())
             payload.update(chronometer=True, when=remaining, when_relative=True)
-        return cls(tag, ending, payload)
+        return cls(tag, ending, payload, title=title)
 
 
 class LiveActivities:
-    """Remember successful handoffs, not message content or APNs tokens."""
+    """Keep live handoffs and the minimum context for one completion notice."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self.hass = hass
@@ -123,12 +128,14 @@ class LiveActivities:
 
     async def async_remember(self, request: LiveRequest) -> None:
         dirty = self._prune()
-        if request.devices or request.bell:
+        if request.people or request.devices or request.bell:
             old = self.active.get(request.tag, {})
             row = {
                 "id": request.row_id,
                 "seen": dt_util.utcnow().date().isoformat(),
                 "devices": old.get("devices", {}) | request.devices,
+                "people": request.people,
+                "title": request.title,
                 "bell": old.get("bell", False) or request.bell,
                 "appearance": {
                     k: request.payload[k]
@@ -159,6 +166,32 @@ class LiveActivities:
                 return service
         return None
 
+    async def async_clear_disabled(self, disabled: Callable[[str], bool]) -> None:
+        """Silently retire active displays on registrations whose owner opted out."""
+        dirty = False
+        for tag, row in self.active.items():
+            for registration, (name, owner) in list(row["devices"].items()):
+                if not owner or not disabled(owner):
+                    continue
+                service = self._registered_service(registration, name, owner)
+                if not service:
+                    continue
+                try:
+                    await self._async_clear(service, tag)
+                except Exception as err:
+                    _LOGGER.warning("Could not clear a disabled live activity on %s: %s", service, err)
+                    continue
+                del row["devices"][registration]
+                dirty = True
+        if dirty:
+            await self.store.async_save(self.active)
+
+    async def _async_clear(self, service: str, tag: str) -> None:
+        await self.hass.services.async_call(
+            "notify", service, {"message": "clear_notification", "data": {"tag": tag}},
+            blocking=True,
+        )
+
     async def async_end(
         self, tag: str, *, dry_run: bool, continue_on_error: bool
     ) -> dict:
@@ -183,12 +216,7 @@ class LiveActivities:
                 target = {"target": f"notify.{service}"}
                 try:
                     if not dry_run:
-                        await self.hass.services.async_call(
-                            "notify",
-                            service,
-                            {"message": "clear_notification", "data": {"tag": tag}},
-                            blocking=True,
-                        )
+                        await self._async_clear(service, tag)
                         del row["devices"][registration]
                     result["sent"].append(target | preview)
                 except Exception as err:

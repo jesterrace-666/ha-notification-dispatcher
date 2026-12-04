@@ -75,6 +75,8 @@ class DispatcherFixture:
             domain=DOMAIN,
             title="Notification Dispatcher",
             state=ConfigEntryState.LOADED,
+            add_update_listener=Mock(),
+            async_on_unload=Mock(),
             options={"profiles": self.profiles, "groups": [self.fallback]},
         )
         self.hass.config_entries.async_entries.return_value = [self.entry]
